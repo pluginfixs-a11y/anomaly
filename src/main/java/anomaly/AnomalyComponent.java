@@ -9,6 +9,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -786,7 +787,8 @@ public enum AnomalyComponent {
 				continue;
 			}
 			stack.shrink(1);
-			player.getInventory().placeItemBackInInventory(new ItemStack(Items.ROTTEN_FLESH));
+			// 26.3: выдача в инвентарь требует Prediction; сервер = SERVER_ONLY
+			player.getInventory().placeItemBackInInventory(new ItemStack(Items.ROTTEN_FLESH), Prediction.SERVER_ONLY);
 			return;
 		}
 	}

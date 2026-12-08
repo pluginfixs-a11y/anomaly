@@ -10,6 +10,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
@@ -636,7 +637,9 @@ public final class AnomalyNodes {
 		} else {
 			prize = new ItemStack(Items.IRON_BLOCK, 2 + rnd.nextInt(3));
 		}
-		player.getInventory().placeItemBackInInventory(prize);
+		// 26.3: у выдачи в инвентарь появился Prediction — серверу нужен SERVER_ONLY,
+		// иначе дроп уходит в клиентское предсказание
+		player.getInventory().placeItemBackInInventory(prize, Prediction.SERVER_ONLY);
 		// алтарь берёт своё, но не часами: 1.5–3 ч за обмен означали, что три обмена
 		// включают «печать ада» на 8 ч и лучшая награда мода закрывает Нижний
 		if (residue) {

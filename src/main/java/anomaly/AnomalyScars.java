@@ -1086,7 +1086,7 @@ public final class AnomalyScars {
 				}
 				continue;
 			}
-			if (protectedBlock(plant) || plant.blocksMotion() || !plant.getFluidState().isEmpty()
+			if (protectedBlock(plant) || blocksMotion(plant) || !plant.getFluidState().isEmpty()
 					|| plant.is(BlockTags.RAILS) || plant.is(BlockTags.BUTTONS)
 					|| plant.is(BlockTags.PRESSURE_PLATES) || plant.is(BlockTags.ALL_SIGNS)
 					|| plant.is(Blocks.TORCH) || plant.is(Blocks.WALL_TORCH)
@@ -1208,7 +1208,7 @@ public final class AnomalyScars {
 				continue;
 			}
 			// дошли до твёрдой земли — ниже дерева нет
-			if (state.blocksMotion()) {
+			if (blocksMotion(state)) {
 				break;
 			}
 		}
@@ -1257,7 +1257,7 @@ public final class AnomalyScars {
 			int y = groundY(level, bx, columnHeight, bz);
 			BlockState ground = level.getBlockState(pos.set(bx, y - 1, bz));
 			if (protectedBlock(ground) || builtBlock(ground) || !ground.getFluidState().isEmpty()
-					|| !ground.blocksMotion()) {
+					|| !blocksMotion(ground)) {
 				break;
 			}
 			clearPlant(level, bx, y, bz);
@@ -1281,7 +1281,7 @@ public final class AnomalyScars {
 		BlockPos.MutableBlockPos stump = new BlockPos.MutableBlockPos();
 		for (int i = 0; i < 2; i++) {
 			BlockState at = level.getBlockState(stump.set(x, surface + i, z));
-			if (at.blocksMotion() || protectedBlock(at)) {
+			if (blocksMotion(at) || protectedBlock(at)) {
 				break;
 			}
 			level.setBlock(stump, log.defaultBlockState(), Block.UPDATE_ALL);
@@ -1353,7 +1353,7 @@ public final class AnomalyScars {
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
 		for (int i = 0; i < height; i++) {
 			BlockState at = level.getBlockState(pos.set(x, surface + i, z));
-			if (protectedBlock(at) || (!at.isAir() && at.blocksMotion())) {
+			if (protectedBlock(at) || (!at.isAir() && blocksMotion(at))) {
 				break;
 			}
 			level.setBlock(pos, wall.defaultBlockState(), Block.UPDATE_ALL);
@@ -1387,7 +1387,7 @@ public final class AnomalyScars {
 		height = Math.max(2, Math.min(40, height));
 		height -= height % 2;
 		if (protectedBlock(ground) || builtBlock(ground) || !ground.getFluidState().isEmpty()
-				|| !ground.blocksMotion()) {
+				|| !blocksMotion(ground)) {
 			return 0;
 		}
 		clearPlant(level, x, surface, z);
@@ -1402,7 +1402,7 @@ public final class AnomalyScars {
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
 		for (int i = 0; i < height; i++) {
 			BlockState at = level.getBlockState(pos.set(x, surface + i, z));
-			if (protectedBlock(at) || (!at.isAir() && at.blocksMotion() && !at.canBeReplaced())) {
+			if (protectedBlock(at) || (!at.isAir() && blocksMotion(at) && !at.canBeReplaced())) {
 				break;
 			}
 			// верх плиты — грунт, внутри камень: сверху это холм, а не каменный столб.
@@ -1840,7 +1840,7 @@ public final class AnomalyScars {
 			if (protectedBlock(state)) {
 				break;
 			}
-			if (!state.isAir() && state.blocksMotion()) {
+			if (!state.isAir() && blocksMotion(state)) {
 				// столб растёт только по воздуху: раньше он перепрыгивал крону и торчал из неё
 				break;
 			}
@@ -1890,6 +1890,16 @@ public final class AnomalyScars {
 			return Blocks.DEEPSLATE;
 		}
 		return blotch(x, z, seed, Blocks.TUFF, Blocks.STONE);
+	}
+
+	/**
+	 * Твёрдый грунт, на котором держится след. В 26.2 это был {@code BlockState#blocksMotion()},
+	 * в 26.3 метод убран из API; формула ванили 26.2 воспроизведена дословно — паутина и росток
+	 * бамбука опорой не считаются, всё остальное решает {@code isSolid()}.
+	 */
+	private static boolean blocksMotion(BlockState state) {
+		Block block = state.getBlock();
+		return block != Blocks.COBWEB && block != Blocks.BAMBOO_SAPLING && state.isSolid();
 	}
 
 	/**
@@ -2158,7 +2168,7 @@ public final class AnomalyScars {
 				}
 				BlockState ground = level.getBlockState(new BlockPos(x0, surface - 1, z0));
 				if (protectedBlock(ground) || builtBlock(ground) || isFragileSurface(ground)
-						|| !ground.getFluidState().isEmpty() || !ground.blocksMotion()
+						|| !ground.getFluidState().isEmpty() || !blocksMotion(ground)
 						|| ground.is(BlockTags.LEAVES) || ground.is(Blocks.CACTUS)) {
 					continue;
 				}

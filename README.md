@@ -1,6 +1,6 @@
 # Anomaly Fields
 
-Server-side Fabric mod for Minecraft **26.2**: anomalous areas in the far lands. This file is the design doc;
+Server-side Fabric mod for Minecraft **26.3**: anomalous areas in the far lands. This file is the design doc;
 the "как собрано сейчас" section at the bottom describes what the code actually does today.
 
 **Назначение.** Мод существует для того, чтобы игроки не уходили далеко от стартового острова. Дальше
