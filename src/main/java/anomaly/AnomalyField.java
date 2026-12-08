@@ -172,7 +172,7 @@ public final class AnomalyField {
 		if (config == null || !config.enabled) {
 			return;
 		}
-		AnomalyClock.commit();
+		AnomalyClock.tick();
 		long now = AnomalyClock.now();
 		double hours = Math.max(0.0, (now - lastTickFieldMs) / (double) HOUR_MS);
 		lastTickFieldMs = now;
@@ -227,6 +227,8 @@ public final class AnomalyField {
 
 	/** Одна строка на проход, а не на тик: устойчивое исключение иначе топит лог. */
 	private static long lastWarnMs;
+	/** Не чаще раза в минуту: строка о массовом снятии зон. */
+	private static long lastMassRemovalMs;
 
 	private static void warnOnce(String what, RuntimeException e) {
 		long now = System.currentTimeMillis();
@@ -360,6 +362,7 @@ public final class AnomalyField {
 	static boolean tickData(AnomalyFieldData field, AnomalyConfig config, Random rnd, long now, double hours,
 			Avoid avoid) {
 		boolean changed = false;
+		int removed = 0;
 		Iterator<Anomaly> iterator = field.anomalies.iterator();
 		while (iterator.hasNext()) {
 			Anomaly anomaly = iterator.next();
@@ -385,6 +388,7 @@ public final class AnomalyField {
 					iterator.remove();
 					changed = true;
 				}
+				removed++;
 				continue;
 			}
 			double ageHours = anomaly.ageHours(now);
@@ -393,12 +397,14 @@ public final class AnomalyField {
 				// битая запись (например dir=NaN из ручного JSON) не должна навсегда занимать слот
 				iterator.remove();
 				changed = true;
+				removed++;
 				continue;
 			}
 			double distance = Math.hypot(pos[0], pos[1]);
 			if (distance > config.world_radius + 500.0) {
 				iterator.remove();
 				changed = true;
+				removed++;
 				continue;
 			}
 			// в полосе подавления аномалия активно рассасывается, и тем быстрее, чем ближе к центру:
@@ -413,6 +419,19 @@ public final class AnomalyField {
 			if (anomaly.shrink < 1.0 && anomaly.radius(ageHours) < config.dissipate_min_radius) {
 				iterator.remove();
 				changed = true;
+				removed++;
+			}
+		}
+
+		// Один проход не должен снимать полполя: если снял — видно в логе, сколько и каким шагом
+		// часов. Это единственная улика, которая переживает файл поля (осколку переписывают born).
+		// Троттлинг на минуту: на timescale 3600 проход бывает раз в секунду.
+		if (removed >= 20) {
+			long real = System.currentTimeMillis();
+			if (real - lastMassRemovalMs > 60_000L) {
+				lastMassRemovalMs = real;
+				AnomalyMod.LOGGER.warn("Anomaly: один проход снял {} зон (шаг поля {} мин)",
+						removed, String.format(java.util.Locale.ROOT, "%.2f", hours * 60.0));
 			}
 		}
 
