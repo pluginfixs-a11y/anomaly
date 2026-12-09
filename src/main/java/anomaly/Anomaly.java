@@ -133,6 +133,8 @@ public final class Anomaly {
 	/** Попытки поставить узлы и время последней: зона в океане не должна грузить чанки вечно. */
 	public transient int node_tries;
 	public transient long node_try_ms;
+	/** Проходов подряд, где чанк узла только просили: по нему ограничен вечный тикет. */
+	public transient int node_load_waits;
 
 	/** Рейдовые узлы: кладовая, алтарь и три якоря. Появляются при первом подходе к ядру. */
 	public boolean nodes_placed;

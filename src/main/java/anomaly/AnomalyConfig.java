@@ -72,8 +72,6 @@ public class AnomalyConfig {
 
 	// --- разрушения ---
 	public boolean scar_enabled = true;
-	/** Чанков за проход: 2 — это 2 в секунду, проход один и только когда mspt ниже порога. */
-	public int chunks_per_tick = 1;
 	/** Блоков за тик: потолок работы разрушений, чтобы не вешать сервер. */
 	public int blocks_per_tick = 2000;
 	/** Порог mspt: выше него разрушения ждут следующего тика. */
@@ -200,7 +198,6 @@ public class AnomalyConfig {
 		// 100 % в минуту и больше дают отрицательное основание степени и NaN в радиусе
 		dissipate_rate_per_min = Math.max(0.0, Math.min(99.0, dissipate_rate_per_min));
 		tick_period = Math.max(1, Math.min(200, tick_period));
-		chunks_per_tick = Math.max(1, Math.min(16, chunks_per_tick));
 		blocks_per_tick = Math.max(100, Math.min(20_000, blocks_per_tick));
 		mspt_limit = Math.max(1.0, Math.min(1000.0, mspt_limit));
 		if (view_range < 64) {

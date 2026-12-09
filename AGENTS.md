@@ -50,3 +50,9 @@
   плюс `isSolid()`), и `Inventory#placeItemBackInInventory(ItemStack)` получил `Prediction`
   (на сервере — `Prediction.SERVER_ONLY`). Миксины (`PortalProcessor#processPortalTeleportation`,
   `BlockStateBase#isValidSpawn`) не менялись, сигнатуры в 26.3 те же.
+- **`getChunkSource().getChunk(x, z, FULL, false)` — не «без блокировки» (09.12.2026, 0.3.6).** При holder
+  с ticket level не выше 33 (а `DRIP_TICKET` даёт ровно 33) он уходит в `managedBlock` и ждёт сборки чанка.
+  Неблокирующих проверок ровно две, и обе по байткоду 26.3 без `managedBlock`: `getChunkNow(x, z) != null`
+  (готовый FULL-чанк) — гейт перед любым `getHeight`/`getBlockState`/`setBlock` в тик-путях (класс
+  `AnomalyChunks`), и `hasChunk(x, z)` (чанк есть или уже грузится) — только для решения «нужен ли тикет».
+  Смешивать их нельзя: по `loaded()` запрос тикета повторялся каждую секунду и выедал суточный бюджет.

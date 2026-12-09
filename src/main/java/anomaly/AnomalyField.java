@@ -650,6 +650,11 @@ public final class AnomalyField {
 		return data.anomalies;
 	}
 
+	/** Живое состояние поля: нужно узлам и бюджету генерации чанков. */
+	static AnomalyFieldData data() {
+		return data;
+	}
+
 	/** Живые предвестники: для команды и для отладки. */
 	public static List<Anomaly> precursors() {
 		List<Anomaly> out = new ArrayList<>();

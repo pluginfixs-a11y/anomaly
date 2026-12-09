@@ -457,8 +457,8 @@ public final class AnomalyScars {
 	 * получает маленький op — воронку, мёртвую землю, трещину, осыпь.
 	 * <p>
 	 * Op идёт в обычную очередь зоны, поэтому его применяет тот же проход: чанк загружен — след
-	 * лёг, не загружен — ждёт. Синхронной генерации чанков это не добавляет: она по-прежнему
-	 * разрешена только на пустом сервере и под суточным лимитом.
+	 * лёг, не загружен — ждёт. Синхронной генерации чанков нет вовсе: отсутствующий чанк берётся
+	 * тикетом и в суточный лимит генераций.
 	 */
 	static boolean drip(AnomalyFieldData data, AnomalyConfig config, long now, Random rnd,
 			ServerLevel level) {
@@ -590,25 +590,44 @@ public final class AnomalyScars {
 			if (asked >= 4 || !chunkBudgetAllows(data, config, now)) {
 				break;
 			}
-			// уже загруженный чанк тикета не требует, и в суточный лимит он не идёт:
-			// иначе повторный запрос выедал 6000 генераций за полчаса впустую
-			if (AnomalyChunks.loaded(level, cell[0], cell[1])) {
+			// уже загруженный или уже запрошенный чанк тикета не требует, и в суточный лимит
+			// он не идёт: loaded() до готового FULL-чанка отвечает false, поэтому решение о
+			// тикете принимается по hasChunk, иначе запрос повторялся каждую секунду и выедал
+			// 6000 генераций за полчаса впустую
+			if (level.getChunkSource().hasChunk(cell[0], cell[1])) {
 				continue;
 			}
 			level.getChunkSource().addTicketWithRadius(DRIP_TICKET, new ChunkPos(cell[0], cell[1]), 0);
 			data.gen_count++;
 			asked++;
 		}
+		if (asked > 0) {
+			// счётчик генераций живёт в файле поля: без пометки списание теряется при падении
+			AnomalyField.markDirty();
+		}
 		return asked;
 	}
 
 	/**
-	 * Не чаще одного запроса чанков в секунду на весь проход, и не чаще раза в минуту на один op:
-	 * тикет живёт минуту, и повторный запрос того же опа её только продлевает, держа чанки
-	 * в памяти и выедая суточный лимит генерации.
+	 * Тикет на чанк через суточный лимит генерации: узлы и коллапс пользуются им, чтобы
+	 * загрузка мира не обходила {@code chunk_gen_per_day}. Уже загруженный или уже запрошенный
+	 * чанк не трогаем: второй тикет — это лишняя генерация и продление жизни чанка в памяти.
+	 *
+	 * @return true, если тикет действительно выдан
 	 */
-	static void requestChunk(ServerLevel level, int chunkX, int chunkZ) {
+	static boolean requestChunkBudgeted(ServerLevel level, int chunkX, int chunkZ) {
+		if (level.getChunkSource().hasChunk(chunkX, chunkZ)) {
+			return false;
+		}
+		AnomalyFieldData data = AnomalyField.data();
+		long now = System.currentTimeMillis();
+		if (!chunkBudgetAllows(data, AnomalyMod.config, now)) {
+			return false;
+		}
 		level.getChunkSource().addTicketWithRadius(DRIP_TICKET, new ChunkPos(chunkX, chunkZ), 0);
+		data.gen_count++;
+		AnomalyField.markDirty();
+		return true;
 	}
 
 	private static boolean reticketBudget(ScarOp op) {
@@ -715,15 +734,16 @@ public final class AnomalyScars {
 		lagging = false;
 		msptLogged = 0;
 		// Бюджет прохода: при живых игроках — 5 мс, чтобы не дрожал тик. На пустом сервере
-		// лагать некому, и там проход получает 20 мс: иначе он набирал ~50 блоков в минуту
-		// при приходе ~2 000 — очередь росла быстрее, чем таяла, и «зона пустая» навсегда
+		// лагать некому, и там проход получает 1,5 мс: мира никто не видит, и держать
+		// очередь следов дороже, чем дать ей таять побыстрее
 		boolean anyPlayers = serverHasPlayers(level);
 		// без игроков следы никто не видит: проход получает минимум времени и не просит
 		// генерацию чанков, иначе пустой сервер молотит мир круглосуточно
 		long budget = anyPlayers ? NANOS_PER_PASS : NANOS_PER_PASS_IDLE;
 		long deadline = System.nanoTime() + budget;
 		passDeadline = deadline;
-		int chunksThisTick = 0;
+		// счётчика «чанков за проход» нет: сам проход чанки не грузит, генерацию просят
+		// тикеты, и её единственный лимит — суточный chunk_gen_per_day
 		int columnsThisTick = 0;
 		int blocksThisTick = 0;
 		long failedAt = 0L;
@@ -804,7 +824,7 @@ public final class AnomalyScars {
 				if (anomaly.scar_wet_for != anomaly.scar_next && !anomaly.scar_retry_tree) {
 					int wet = wetOpState(level, op, data, config);
 					if (wet < 0) {
-						// исчерпан суточный лимит генераций: след ждёт следующего дня, op не трогаем
+						// бюджета генерации нет или чанк ещё грузится: след ждёт, op не трогаем
 						finished = false;
 						limitHit = true;
 						break;
@@ -927,7 +947,7 @@ public final class AnomalyScars {
 					return progressed;
 				}
 				finishOp(anomaly, op);
-				if (blocksThisTick >= config.blocks_per_tick || chunksThisTick >= config.chunks_per_tick
+				if (blocksThisTick >= config.blocks_per_tick
 						|| columnsThisTick >= COLUMNS_PER_PASS) {
 					rotate = (index + 1) % size;
 					return progressed;
@@ -1549,22 +1569,19 @@ public final class AnomalyScars {
 	}
 
 	/**
-	 * След целиком в воде (озеро, река, океан): колонки такого op обрывались по урезу и давали
-	 * половину воронки. Планирование идёт без уровня, поэтому проверяем при первом заходе в op.
-	 */
-	/**
 	 * Состояние воды под следом: 2 — вода есть (op пропускаем), 1 — сухо, 0 — не знаю
-	 * (чанк не загружен, а бюджета или дедлайна на загрузку нет — повторим позже).
-	 * Планирование идёт без уровня, поэтому проверяем при первом заходе в op.
+	 * (только что выдан тикет — повторим позже), -1 — op ждёт (бюджет генерации исчерпан
+	 * или чанк уже грузится; op не удаляется).
+	 * След целиком в воде (озеро, река, океан) обрывался по урезу и давал половину воронки;
+	 * планирование идёт без уровня, поэтому проверяем при первом заходе в op.
 	 */
 	private static int wetOpState(ServerLevel level, ScarOp op, AnomalyFieldData data, AnomalyConfig config) {
 		double radius = Math.max(1.0, op.radius);
 		// у линии точек вдоль длины, а не кольцо вокруг начала: трещина 40–80 блоков
 		// переходит ручей в середине, и кольцо у старта этого не видит
 		int samples = op.isLine() ? Math.max(5, op.length / 8 + 1) : 13;
-		int loads = 0;
 		int wet = 0;
-		boolean budgetStop = false;
+		boolean defer = false;
 		for (int i = 0; i < samples; i++) {
 			double x;
 			double z;
@@ -1586,14 +1603,25 @@ public final class AnomalyScars {
 			int chunkZ = bz >> 4;
 			if (!AnomalyChunks.loaded(level, chunkX, chunkZ)) {
 				// в свежей местности загружен только чанк первой колонки, и все сэмплы молча
-				// пропускались — проверка воды не работала вовсе. Генерировать в тик-потоке
-				// при живых игроках нельзя: след ждёт, пока чанк загрузится сам
-				// Синхронная генерация в тик-потоке вешает сервер с c2me 26.3 (дедлок главного
-				// потока). Просим чанк тикетом и повторяем сэмпл в следующем проходе.
-				if (chunkBudgetAllows(data, config, AnomalyClock.now())) {
-					level.getChunkSource().addTicketWithRadius(DRIP_TICKET, new ChunkPos(chunkX, chunkZ), 0);
-					data.gen_count++;
+				// пропускались — проверка воды не работала вовсе. Синхронная генерация
+				// в тик-потоке вешает сервер с c2me 26.3 (дедлок главного потока), поэтому
+				// просим чанк тикетом и повторяем сэмпл в следующем проходе
+				if (!chunkBudgetAllows(data, config, AnomalyClock.now())) {
+					// бюджета нет: это не «не знаю» (0), а «сегодня не посмотреть». Ноль
+					// после восьми проходов снимал op как мокрый, хотя воды никто не видел
+					defer = true;
+					break;
 				}
+				if (level.getChunkSource().hasChunk(chunkX, chunkZ)) {
+					// чанк уже в полёте по тикету: второй не нужен, читать пока нельзя.
+					// Это тоже «подожди», а не «не знаю»: иначе счётчик восьми проходов
+					// снимал op как мокрый, не прочитав ни одного сэмпла
+					defer = true;
+					break;
+				}
+				level.getChunkSource().addTicketWithRadius(DRIP_TICKET, new ChunkPos(chunkX, chunkZ), 0);
+				data.gen_count++;
+				AnomalyField.markDirty();
 				return 0;
 			}
 			int h = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz);
@@ -1608,10 +1636,7 @@ public final class AnomalyScars {
 				}
 			}
 		}
-		if (loads > 0) {
-			AnomalyField.markDirty();
-		}
-		if (budgetStop) {
+		if (defer) {
 			return -1;
 		}
 		// одна лужа у края не повод выбрасывать весь след: у прибрежной зоны иначе не остаётся

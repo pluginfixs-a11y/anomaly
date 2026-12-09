@@ -211,6 +211,7 @@ public final class AnomalyNodes {
 					// игрок вошёл в зону — это новый визит: лимит попыток сбрасывается, иначе
 					// зона с водой/лавой на месте кладовой оставалась без неё навсегда
 					anomaly.node_tries = 0;
+					anomaly.node_load_waits = 0;
 				}
 				if (anomaly.node_tries >= 6 || nowMs - anomaly.node_try_ms < 120_000L) {
 					// не встаёт (океан, лава, чужой блок): не долбим чанки каждые две секунды
@@ -231,15 +232,14 @@ public final class AnomalyNodes {
 				}
 				// чанки узлов грузим сами: surface() на незагруженном чанке возвращает null,
 				// и узел молча не появляется (это и резало алтарь и якоря у крупных зон).
-				// Не больше двух за попытку: пять чанков в одном тике — это фриз на генерации
-				anomaly.node_try_ms = nowMs;
-				anomaly.node_tries++;
-				nodeBudget--;
-				int loads = 0;
+				// За проход запрашивается не больше одного чанка: пять тикетов в одном тике —
+				// это пять генераций мира, а вернуться можно через следующий проход
+				boolean deferred = false;
+				boolean budgetOut = false;
 				int spot = -1;
 				for (double[] at : nodeSpots(anomaly, cx, cz, r)) {
 					spot++;
-					// уже стоящий узел не требует загрузки: иначе два лоада всегда уходят на
+					// уже стоящий узел не требует загрузки: иначе два запроса всегда уходят на
 					// сундук и алтарь, а до якорей дело не доходит
 					boolean done = switch (spot) {
 						case 0 -> anomaly.node_cache_ok;
@@ -254,14 +254,36 @@ public final class AnomalyNodes {
 					if (AnomalyChunks.loaded(level, cx2, cz2)) {
 						continue;
 					}
-					if (loads >= 2) {
+					if (!AnomalyScars.chunkBudgetAllows(AnomalyField.data(), AnomalyMod.config, nowMs)) {
+						// суточный лимит генерации кончился: это не попытка и не ожидание чанка,
+						// место ждёт следующих суток. Списывать за это попытку нельзя — шесть
+						// таких отказов навсегда глушили зону
+						budgetOut = true;
 						break;
 					}
 					// с c2me 26.3 синхронная генерация в тик-потоке вешает сервер:
-					// просим чанк тикетом и вернёмся к узлам в следующем тике
-					AnomalyScars.requestChunk(level, cx2, cz2);
-					loads++;
+					// просим чанк тикетом и вернёмся к узлам в следующем проходе
+					AnomalyScars.requestChunkBudgeted(level, cx2, cz2);
+					deferred = true;
 					break;
+				}
+				if (!budgetOut) {
+					nodeBudget--;
+				}
+				if (!deferred) {
+					// попытка засчитывается только когда место реально пробовали поставить.
+					// Запрос тикета и «бюджет генерации кончился» — не попытка: иначе шесть
+					// таких проходов съедали node_tries, и зона навсегда оставалась без узлов
+					anomaly.node_tries++;
+					anomaly.node_load_waits = 0;
+					anomaly.node_try_ms = nowMs;
+				} else if (!budgetOut && ++anomaly.node_load_waits >= 30) {
+					// тридцать проходов (около минуты) ждали чанк и не дождались: тикет живёт
+					// 60 с, значит чанк не сгенерировать. Считаем это неудачной попыткой, иначе
+					// такая зона держала бы бюджет узлов и другим узлам не доставалось бы прохода
+					anomaly.node_load_waits = 0;
+					anomaly.node_tries++;
+					anomaly.node_try_ms = nowMs;
 				}
 				placeNodes(level, anomaly, zone);
 			}
@@ -356,10 +378,19 @@ public final class AnomalyNodes {
 		// узел есть, даже если кладовая не встала (лёд, лава, чужая постройка):
 		// алтарь и якоря обязаны работать сами по себе
 		anomaly.nodes_placed = true;
-		int coreY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
-				(int) Math.floor(zone.coreX()), (int) Math.floor(zone.coreZ()));
-		level.playSound(null, zone.coreX(), coreY, zone.coreZ(),
-				SoundEvents.BEACON_ACTIVATE, SoundSource.AMBIENT, 0.8f, 0.7f);
+		// звук у ядра — только если ядро в загруженном чанке: getHeight на незагруженном
+		// тянет генерацию в тик-потоке (с c2me 26.3 это дедлок). Иначе вешаем звук на кладовую
+		int coreX = (int) Math.floor(zone.coreX());
+		int coreZ = (int) Math.floor(zone.coreZ());
+		boolean coreLoaded = AnomalyChunks.loaded(level, coreX >> 4, coreZ >> 4);
+		int coreY = coreLoaded
+				? level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, coreX, coreZ)
+				: (int) anomaly.node_cy;
+		// y = 0 значит «кладовая так и не встала»: звук с нулевой высоты не слышно и он врёт
+		if (coreLoaded || anomaly.node_cy > 0.0) {
+			level.playSound(null, zone.coreX(), coreY, zone.coreZ(),
+					SoundEvents.BEACON_ACTIVATE, SoundSource.AMBIENT, 0.8f, 0.7f);
+		}
 		// только пометка: снимок поля на 1.3 МБ не должен попадать в тик игрока. Периодика
 		// (30 с) и остановка сервера и так его запишут
 		AnomalyField.markDirty();
@@ -658,12 +689,12 @@ public final class AnomalyNodes {
 		int nodeChunkX = (int) Math.floor(anomaly.node_cx) >> 4;
 		int nodeChunkZ = (int) Math.floor(anomaly.node_cz) >> 4;
 		// синхронную догрузку убрали: с c2me 26.3 она вешает сервер. ringSpot на
-		// незагруженном чанке вернёт null, и награда уйдёт в колонку кладовой
+		// незагруженном чанке вернёт null, и награда уйдёт в колонку кладовой.
+		// Девять тикетов разом — это девять генераций мира, поэтому они идут через
+		// суточный лимит, как у следов и узлов: коллапс не должен его обходить
 		for (int dx = -1; dx <= 1; dx++) {
 			for (int dz = -1; dz <= 1; dz++) {
-				if (!AnomalyChunks.loaded(level, nodeChunkX + dx, nodeChunkZ + dz)) {
-					AnomalyScars.requestChunk(level, nodeChunkX + dx, nodeChunkZ + dz);
-				}
+				AnomalyScars.requestChunkBudgeted(level, nodeChunkX + dx, nodeChunkZ + dz);
 			}
 		}
 		// награда там же, где кладовая: узлы прибиты к точке постановки, а зона с тех пор
@@ -681,22 +712,32 @@ public final class AnomalyNodes {
 		Random rnd = new Random(anomaly.id * 0x9E3779B97F4A7C15L);
 		AnomalyClass cls = AnomalyClass.byId(anomaly.cls);
 		int mobs = cls == AnomalyClass.DEADLY ? 5 : cls == AnomalyClass.DANGER ? 3 : 2;
-		for (int i = 0; i < mobs; i++) {
-			double angle = rnd.nextDouble() * Math.PI * 2.0;
-			double distance = 3.0 + rnd.nextDouble() * 6.0;
-			double x = cx + Math.cos(angle) * distance;
-			double z = cz + Math.sin(angle) * distance;
-			int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, (int) Math.floor(x), (int) Math.floor(z));
-			Mob mob = rnd.nextBoolean()
-					? EntityTypes.ZOMBIE.create(level, EntitySpawnReason.EVENT)
-					: EntityTypes.SKELETON.create(level, EntitySpawnReason.EVENT);
-			if (mob == null) {
-				continue;
-			}
-			mob.snapTo(x + 0.5, y + 0.1, z + 0.5, rnd.nextFloat() * 360f, 0f);
-			level.addFreshEntity(mob);
-			if (actor != null) {
-				mob.setTarget(actor);
+		// без найденного места мобов не спавним: node_cy равен 0, если кладовая не вставала,
+		// и прежний y = node_cy отправлял их в бедрок. Волна и звук при этом остаются
+		if (reward != null) {
+			for (int i = 0; i < mobs; i++) {
+				double angle = rnd.nextDouble() * Math.PI * 2.0;
+				double distance = 3.0 + rnd.nextDouble() * 6.0;
+				double x = cx + Math.cos(angle) * distance;
+				double z = cz + Math.sin(angle) * distance;
+				int bx = (int) Math.floor(x);
+				int bz = (int) Math.floor(z);
+				// высота по точке, но только в загруженном чанке (иначе getHeight тянет
+				// генерацию в тик-потоке); край на склоне — там рельеф может быть выше награды
+				int y = AnomalyChunks.loaded(level, bx >> 4, bz >> 4)
+						? level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz)
+						: reward.getY();
+				Mob mob = rnd.nextBoolean()
+						? EntityTypes.ZOMBIE.create(level, EntitySpawnReason.EVENT)
+						: EntityTypes.SKELETON.create(level, EntitySpawnReason.EVENT);
+				if (mob == null) {
+					continue;
+				}
+				mob.snapTo(x + 0.5, y + 0.1, z + 0.5, rnd.nextFloat() * 360f, 0f);
+				level.addFreshEntity(mob);
+				if (actor != null) {
+					mob.setTarget(actor);
+				}
 			}
 		}
 		// награда за рейд: отдельный сундук рядом с кладовой. В саму кладовую не лезем —
@@ -706,10 +747,12 @@ public final class AnomalyNodes {
 					.setValue(ChestBlock.FACING, Direction.SOUTH), Block.UPDATE_ALL);
 			fillChest(level, anomaly, reward, 1.6);
 		}
-		int coreY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
-				(int) Math.floor(cx), (int) Math.floor(cz));
-		level.playSound(null, cx, coreY, cz, SoundEvents.END_PORTAL_SPAWN, SoundSource.AMBIENT, 1.0f, 0.7f);
-		level.sendParticles(ParticleTypes.EXPLOSION, cx, coreY + 1.0, cz, 8, 3.0, 1.5, 3.0, 0.0);
+		int coreY = reward != null ? reward.getY() : (int) anomaly.node_cy;
+		// y = 0 — кладовая не вставала: звук и пыль с нулевой высоты не видны и не слышны
+		if (reward != null || anomaly.node_cy > 0.0) {
+			level.playSound(null, cx, coreY, cz, SoundEvents.END_PORTAL_SPAWN, SoundSource.AMBIENT, 1.0f, 0.7f);
+			level.sendParticles(ParticleTypes.EXPLOSION, cx, coreY + 1.0, cz, 8, 3.0, 1.5, 3.0, 0.0);
+		}
 		AnomalyField.remove(anomaly.id);
 		return reward;
 	}

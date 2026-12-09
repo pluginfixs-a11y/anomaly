@@ -430,9 +430,13 @@ public enum AnomalyComponent {
 			case ASH_FALL -> {
 				// пепел падает сверху и виден только под открытым небом: в пещере он появлялся бы
 				// в камне над головой, где его никто не увидит
-				double ceiling = level.getHeight(
-						net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
-						(int) Math.floor(player.getX()), (int) Math.floor(player.getZ()));
+				int px = (int) Math.floor(player.getX());
+				int pz = (int) Math.floor(player.getZ());
+				// чанк игрока загружен всегда, но гейт оставлен как у прочих чтений мира
+				double ceiling = AnomalyChunks.loaded(level, px >> 4, pz >> 4)
+						? level.getHeight(
+								net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, px, pz)
+						: player.getY();
 				if (ceiling > player.getY() + 2.0) {
 					break;
 				}
@@ -654,6 +658,9 @@ public enum AnomalyComponent {
 		AnomalyConfig config = AnomalyMod.config;
 		return config.scar_enabled
 				&& Math.hypot(x, z) >= config.suppress_until
+				// незагруженный чанк не трогаем: getBlockState и setBlock там тянут
+				// генерацию в тик-потоке (с c2me 26.3 это дедлок главного потока)
+				&& AnomalyChunks.loaded(level, (int) Math.floor(x) >> 4, (int) Math.floor(z) >> 4)
 				&& level.getServer().getAverageTickTimeNanos() / 1_000_000.0
 						<= Math.min(config.mspt_limit, 30.0);
 	}
@@ -801,6 +808,10 @@ public enum AnomalyComponent {
 		int baseY = (int) Math.floor(player.getY());
 		for (int dx = -5; dx <= 5; dx++) {
 			for (int dz = -5; dz <= 5; dz++) {
+				// крайние ±5 блоков могут выйти в соседний чанк: незагруженный читать нельзя
+				if (!AnomalyChunks.loaded(level, (baseX + dx) >> 4, (baseZ + dz) >> 4)) {
+					continue;
+				}
 				for (int dy = -3; dy <= 3; dy++) {
 					pos.set(baseX + dx, baseY + dy, baseZ + dz);
 					BlockState state = level.getBlockState(pos);

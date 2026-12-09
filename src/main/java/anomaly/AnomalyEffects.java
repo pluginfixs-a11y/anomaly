@@ -594,7 +594,12 @@ public final class AnomalyEffects {
 	 * зона встаёт на место, и это не должно быть сюрпризом без знака.
 	 */
 	public static void birth(ServerLevel level, ServerPlayer player, double x, double z, int color) {
-		double y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, (int) Math.floor(x), (int) Math.floor(z));
+		int bx = (int) Math.floor(x);
+		int bz = (int) Math.floor(z);
+		// чанк точки рождения может быть не загружен: getHeight тогда тянет генерацию в тик-потоке
+		double y = AnomalyChunks.loaded(level, bx >> 4, bz >> 4)
+				? level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz)
+				: player.getY();
 		if (y <= level.getMinY() + 1 || y >= level.getMaxY() - 2) {
 			y = player.getY();
 		}
@@ -616,7 +621,13 @@ public final class AnomalyEffects {
 		}
 		double x = anomaly.x0;
 		double z = anomaly.z0;
-		double y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, (int) Math.floor(x), (int) Math.floor(z));
+		int bx = (int) Math.floor(x);
+		int bz = (int) Math.floor(z);
+		// предвестник шумит у точки в 200 блоках от игрока, и её чанк может быть не загружен:
+		// getHeight там тянет генерацию в тик-потоке. Запасное значение — высота игрока
+		double y = AnomalyChunks.loaded(level, bx >> 4, bz >> 4)
+				? level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz)
+				: player.getY();
 		if (y <= level.getMinY() + 1) {
 			y = player.getY();
 		}
