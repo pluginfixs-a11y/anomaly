@@ -671,7 +671,7 @@ public enum AnomalyComponent {
 			double fx = player.getX() + Math.cos(angle) * far;
 			double fz = player.getZ() + Math.sin(angle) * far;
 			if (zone.signedDistance(fx, fz) <= 0.0
-					&& level.getChunkSource().hasChunk((int) Math.floor(fx) >> 4, (int) Math.floor(fz) >> 4)) {
+					&& AnomalyChunks.loaded(level, (int) Math.floor(fx) >> 4, (int) Math.floor(fz) >> 4)) {
 				return new double[]{fx, fz};
 			}
 		}
@@ -739,7 +739,7 @@ public enum AnomalyComponent {
 		double sz = player.getZ() + Math.sin(angle) * dist;
 		int bx = (int) Math.floor(sx);
 		int bz = (int) Math.floor(sz);
-		if (!level.getChunkSource().hasChunk(bx >> 4, bz >> 4)) {
+		if (!AnomalyChunks.loaded(level, bx >> 4, bz >> 4)) {
 			return;
 		}
 		int base = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz);
@@ -836,7 +836,7 @@ public enum AnomalyComponent {
 		double z = player.getZ() + (rnd.nextDouble() - 0.5) * 6.0;
 		int bx = (int) Math.floor(x);
 		int bz = (int) Math.floor(z);
-		if (!level.getChunkSource().hasChunk(bx >> 4, bz >> 4)) {
+		if (!AnomalyChunks.loaded(level, bx >> 4, bz >> 4)) {
 			return;
 		}
 		int surface = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz);
@@ -922,7 +922,7 @@ public enum AnomalyComponent {
 	/** Высота рельефа для точки или запасное значение, если чанк не загружен. */
 	private static double surfaceOr(ServerLevel level, double x, double z, double fallback) {		int bx = (int) Math.floor(x);
 		int bz = (int) Math.floor(z);
-		if (!level.getChunkSource().hasChunk(bx >> 4, bz >> 4)) {
+		if (!AnomalyChunks.loaded(level, bx >> 4, bz >> 4)) {
 			return fallback;
 		}
 		return level.getHeight(

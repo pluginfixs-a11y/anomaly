@@ -166,7 +166,7 @@ public final class AnomalyDebug {
 	private static double surfaceY(ServerLevel level, double x, double z) {
 		int bx = (int) Math.floor(x);
 		int bz = (int) Math.floor(z);
-		if (!level.getChunkSource().hasChunk(bx >> 4, bz >> 4)) {
+		if (!AnomalyChunks.loaded(level, bx >> 4, bz >> 4)) {
 			return Double.NaN;
 		}
 		return level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz);

@@ -251,19 +251,17 @@ public final class AnomalyNodes {
 					}
 					int cx2 = (int) Math.floor(at[0]) >> 4;
 					int cz2 = (int) Math.floor(at[1]) >> 4;
-					if (level.getChunkSource().hasChunk(cx2, cz2)) {
+					if (AnomalyChunks.loaded(level, cx2, cz2)) {
 						continue;
 					}
 					if (loads >= 2) {
 						break;
 					}
-					// синхронная генерация — 10–50 мс в тик-потоке; при живых игроках узлы
-					// ждут, пока чанк загрузится сам: игрок всё равно стоит далеко
-					if (AnomalyScars.serverHasPlayers(level)) {
-						break;
-					}
-					level.getChunk(cx2, cz2);
+					// с c2me 26.3 синхронная генерация в тик-потоке вешает сервер:
+					// просим чанк тикетом и вернёмся к узлам в следующем тике
+					AnomalyScars.requestChunk(level, cx2, cz2);
 					loads++;
+					break;
 				}
 				placeNodes(level, anomaly, zone);
 			}
@@ -387,7 +385,7 @@ public final class AnomalyNodes {
 			// Игрок рядом — чанк загружен, значит бесплатно видно, забрали ли сундук: без этого
 			// рефилл узнавал бы о пропаже лишь при следующей загрузке чанка
 			anomaly.node_cache_ms = now;
-			if (!anomaly.cache_looted && level.getChunkSource().hasChunk(pos.getX() >> 4, pos.getZ() >> 4)
+			if (!anomaly.cache_looted && AnomalyChunks.loaded(level, pos.getX() >> 4, pos.getZ() >> 4)
 					&& !level.getBlockState(pos).is(Blocks.CHEST)) {
 				anomaly.cache_looted = true;
 				AnomalyField.markDirty();
@@ -401,7 +399,7 @@ public final class AnomalyNodes {
 		if (!cacheDue(anomaly.node_cache_ms, now, false)) {
 			return false;
 		}
-		if (!level.getChunkSource().hasChunk(pos.getX() >> 4, pos.getZ() >> 4)) {
+		if (!AnomalyChunks.loaded(level, pos.getX() >> 4, pos.getZ() >> 4)) {
 			// чанк выгружен: рефилл произойдёт, когда игрок подойдёт ближе 64 блоков и чанк
 			// загрузится сам. Синхронной генерации здесь нет — она стоила 10–50 мс в тике
 			return false;
@@ -458,7 +456,7 @@ public final class AnomalyNodes {
 	private static BlockPos surface(ServerLevel level, double x, double z) {
 		int bx = (int) Math.floor(x);
 		int bz = (int) Math.floor(z);
-		if (!level.getChunkSource().hasChunk(bx >> 4, bz >> 4)) {
+		if (!AnomalyChunks.loaded(level, bx >> 4, bz >> 4)) {
 			return null;
 		}
 		int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz);
@@ -659,10 +657,12 @@ public final class AnomalyNodes {
 		// null, и награда падала бы в колонку кладовой (а fillChest её чистит)
 		int nodeChunkX = (int) Math.floor(anomaly.node_cx) >> 4;
 		int nodeChunkZ = (int) Math.floor(anomaly.node_cz) >> 4;
+		// синхронную догрузку убрали: с c2me 26.3 она вешает сервер. ringSpot на
+		// незагруженном чанке вернёт null, и награда уйдёт в колонку кладовой
 		for (int dx = -1; dx <= 1; dx++) {
 			for (int dz = -1; dz <= 1; dz++) {
-				if (!level.getChunkSource().hasChunk(nodeChunkX + dx, nodeChunkZ + dz)) {
-					level.getChunk(nodeChunkX + dx, nodeChunkZ + dz);
+				if (!AnomalyChunks.loaded(level, nodeChunkX + dx, nodeChunkZ + dz)) {
+					AnomalyScars.requestChunk(level, nodeChunkX + dx, nodeChunkZ + dz);
 				}
 			}
 		}
@@ -880,7 +880,7 @@ public final class AnomalyNodes {
 	}
 
 	private static boolean loaded(ServerLevel level, double x, double z) {
-		return level != null && level.getChunkSource().hasChunk((int) Math.floor(x) >> 4,
+		return level != null && AnomalyChunks.loaded(level, (int) Math.floor(x) >> 4,
 				(int) Math.floor(z) >> 4);
 	}
 
@@ -894,7 +894,7 @@ public final class AnomalyNodes {
 
 	/** ✓ стоит, × на месте узла другой блок, ? чанк не загружен — проверять нечего. */
 	private static String mark(ServerLevel level, BlockPos pos, Block block) {
-		if (level == null || !level.getChunkSource().hasChunk(pos.getX() >> 4, pos.getZ() >> 4)) {
+		if (level == null || !AnomalyChunks.loaded(level, pos.getX() >> 4, pos.getZ() >> 4)) {
 			return "?";
 		}
 		return level.getBlockState(pos).is(block) ? "✓" : "×";

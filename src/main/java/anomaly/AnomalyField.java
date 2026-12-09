@@ -318,7 +318,7 @@ public final class AnomalyField {
 			for (int j = -1; j <= 1; j++) {
 				int sx = bx + i * radius;
 				int sz = bz + j * radius;
-				if (!level.getChunkSource().hasChunk(sx >> 4, sz >> 4)) {
+				if (!AnomalyChunks.loaded(level, sx >> 4, sz >> 4)) {
 					continue;
 				}
 				int y = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, sx, sz);

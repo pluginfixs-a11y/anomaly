@@ -42,7 +42,7 @@ public final class AnomalyScars {
 	/** Часы на проход: средний mspt помнит 100 тиков, этого мало для 2000 setBlock подряд. */
 	private static final long NANOS_PER_PASS = 5_000_000L;
 	/** То же на пустом сервере: там некому лагать, а очередь следов должна таять. */
-	private static final long NANOS_PER_PASS_IDLE = 20_000_000L;
+	private static final long NANOS_PER_PASS_IDLE = 1_500_000L;
 	/** Пауза между сигналом перед следом и первыми блоками: игрок успевает обернуться. */
 	private static final long TELEGRAPH_HOLD_MS = 2_000L;
 
@@ -592,7 +592,7 @@ public final class AnomalyScars {
 			}
 			// уже загруженный чанк тикета не требует, и в суточный лимит он не идёт:
 			// иначе повторный запрос выедал 6000 генераций за полчаса впустую
-			if (level.getChunkSource().hasChunk(cell[0], cell[1])) {
+			if (AnomalyChunks.loaded(level, cell[0], cell[1])) {
 				continue;
 			}
 			level.getChunkSource().addTicketWithRadius(DRIP_TICKET, new ChunkPos(cell[0], cell[1]), 0);
@@ -607,6 +607,10 @@ public final class AnomalyScars {
 	 * тикет живёт минуту, и повторный запрос того же опа её только продлевает, держа чанки
 	 * в памяти и выедая суточный лимит генерации.
 	 */
+	static void requestChunk(ServerLevel level, int chunkX, int chunkZ) {
+		level.getChunkSource().addTicketWithRadius(DRIP_TICKET, new ChunkPos(chunkX, chunkZ), 0);
+	}
+
 	private static boolean reticketBudget(ScarOp op) {
 		long now = System.currentTimeMillis();
 		if (now - reticketAt < 1_000L) {
@@ -679,7 +683,8 @@ public final class AnomalyScars {
 			boolean moved = pass(server, level, data, config);
 			// дрип только если проход не задохнулся по mspt: иначе очередь копила бы следы,
 			// а применять их было бы некому
-			boolean dripped = !lagging && drip(data, config, AnomalyClock.now(), DRIP_RANDOM, level);
+			boolean dripped = serverHasPlayers(level) && !lagging
+					&& drip(data, config, AnomalyClock.now(), DRIP_RANDOM, level);
 			return moved || dripped;
 		} finally {
 			// дедлайн держим только внутри тика. Раньше он оставался в прошлом, и любой
@@ -712,7 +717,10 @@ public final class AnomalyScars {
 		// Бюджет прохода: при живых игроках — 5 мс, чтобы не дрожал тик. На пустом сервере
 		// лагать некому, и там проход получает 20 мс: иначе он набирал ~50 блоков в минуту
 		// при приходе ~2 000 — очередь росла быстрее, чем таяла, и «зона пустая» навсегда
-		long budget = serverHasPlayers(level) ? NANOS_PER_PASS : NANOS_PER_PASS_IDLE;
+		boolean anyPlayers = serverHasPlayers(level);
+		// без игроков следы никто не видит: проход получает минимум времени и не просит
+		// генерацию чанков, иначе пустой сервер молотит мир круглосуточно
+		long budget = anyPlayers ? NANOS_PER_PASS : NANOS_PER_PASS_IDLE;
 		long deadline = System.nanoTime() + budget;
 		passDeadline = deadline;
 		int chunksThisTick = 0;
@@ -777,37 +785,19 @@ public final class AnomalyScars {
 					}
 					int chunkX = column[0] >> 4;
 					int chunkZ = column[1] >> 4;
-					if (!level.getChunkSource().hasChunk(chunkX, chunkZ)) {
+					if (!AnomalyChunks.loaded(level, chunkX, chunkZ)) {
 						// Чанк не загружен. Синхронная генерация — это 10–50 мс прямо в тик-потоке,
 						// поэтому при живых игроках след ждёт: чанк загрузится сам, когда игрок
 						// подойдёт. И это НЕ повод обрывать весь проход: с «break» поле обслуживало
 						// ровно одну зону в секунду, и 610 зон ждали своей очереди десять минут
-						if (serverHasPlayers(level)) {
-							// при живом игроке синхронно не генерируем, но и не бросаем op
-							// навсегда: он держит всю очередь зоны. Просим чанк тикетом,
-							// не чаще раза в секунду — иначе поле завалит систему чанков
-							if (reticketBudget(op)) {
-								loadAround(level, data, config, AnomalyClock.now(), op);
-							}
-							skipped = true;
-							break;
+						// Синхронную генерацию в тик-потоке убрали в 0.3.5: с c2me 26.3 она
+						// вешает главный поток (watchdog, кики игроков). Просим чанк тикетом,
+						// не чаще раза в секунду, и возвращаемся к этому опа в следующем проходе
+						if (anyPlayers && reticketBudget(op)) {
+							loadAround(level, data, config, AnomalyClock.now(), op);
 						}
-						if (chunksThisTick >= config.chunks_per_tick
-								|| !chunkBudgetAllows(data, config, AnomalyClock.now())) {
-							finished = false;
-							limitHit = true;
-							break;
-						}
-						level.getChunk(chunkX, chunkZ);
-						data.gen_count++;
-						AnomalyField.markDirty();
-						chunksThisTick++;
-						// Генерация чанка — разовая плата 10–50 мс, а не признак того, что тик
-						// занят: раньше она съедала весь 5-мс бюджет, проход применял одну
-						// колонку, помечал limitHit и уходил на следующую зону. Зона ждала
-						// своей очереди одиннадцать минут за две колонки — очередь не таяла
-						deadline = System.nanoTime() + budget;
-						passDeadline = deadline;
+						skipped = true;
+						break;
 					}
 				// вода проверяется один раз на op: column(0) у диска — угол квадрата вне круга
 				// и возвращает null, поэтому привязка к scar_cursor == 0 не срабатывала никогда
@@ -1137,7 +1127,7 @@ public final class AnomalyScars {
 				if (passDeadline != 0L && System.nanoTime() > passDeadline) {
 					return -1;
 				}
-				if (!level.getChunkSource().hasChunk((x + dx) >> 4, (z + dz) >> 4)) {
+				if (!AnomalyChunks.loaded(level, (x + dx) >> 4, (z + dz) >> 4)) {
 					continue;
 				}
 				int part = clearTreeColumn(level, x + dx, height, z + dz);
@@ -1158,7 +1148,7 @@ public final class AnomalyScars {
 		int bottom = Math.max(level.getMinY() + 1, height - 1);
 		for (int dx = -2; dx <= 2; dx++) {
 			for (int dz = -2; dz <= 2; dz++) {
-				if (!level.getChunkSource().hasChunk((x + dx) >> 4, (z + dz) >> 4)) {
+				if (!AnomalyChunks.loaded(level, (x + dx) >> 4, (z + dz) >> 4)) {
 					continue;
 				}
 				for (int y = bottom; y <= height + 2; y++) {
@@ -1247,7 +1237,7 @@ public final class AnomalyScars {
 		for (int i = 1; i < length; i++) {
 			int bx = (int) Math.floor(x + Math.cos(op.angle) * i);
 			int bz = (int) Math.floor(z + Math.sin(op.angle) * i);
-			if (!level.getChunkSource().hasChunk(bx >> 4, bz >> 4)) {
+			if (!AnomalyChunks.loaded(level, bx >> 4, bz >> 4)) {
 				break;
 			}
 			int columnHeight = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz);
@@ -1547,7 +1537,7 @@ public final class AnomalyScars {
 	private static boolean fluidNear(ServerLevel level, int x, int surface, int z) {
 		for (int dx = -1; dx <= 1; dx++) {
 			for (int dz = -1; dz <= 1; dz++) {
-				if (!level.getChunkSource().hasChunk((x + dx) >> 4, (z + dz) >> 4)) {
+				if (!AnomalyChunks.loaded(level, (x + dx) >> 4, (z + dz) >> 4)) {
 					continue;
 				}
 				if (!level.getBlockState(new BlockPos(x + dx, surface - 1, z + dz)).getFluidState().isEmpty()) {
@@ -1594,27 +1584,17 @@ public final class AnomalyScars {
 			int bz = (int) Math.floor(z);
 			int chunkX = bx >> 4;
 			int chunkZ = bz >> 4;
-			if (!level.getChunkSource().hasChunk(chunkX, chunkZ)) {
+			if (!AnomalyChunks.loaded(level, chunkX, chunkZ)) {
 				// в свежей местности загружен только чанк первой колонки, и все сэмплы молча
 				// пропускались — проверка воды не работала вовсе. Генерировать в тик-потоке
 				// при живых игроках нельзя: след ждёт, пока чанк загрузится сам
-				if (serverHasPlayers(level)) {
-					budgetStop = true;
-					break;
+				// Синхронная генерация в тик-потоке вешает сервер с c2me 26.3 (дедлок главного
+				// потока). Просим чанк тикетом и повторяем сэмпл в следующем проходе.
+				if (chunkBudgetAllows(data, config, AnomalyClock.now())) {
+					level.getChunkSource().addTicketWithRadius(DRIP_TICKET, new ChunkPos(chunkX, chunkZ), 0);
+					data.gen_count++;
 				}
-				if (!chunkBudgetAllows(data, config, AnomalyClock.now())) {
-					// суточный лимит генераций: след ждёт следующего дня, а не выбрасывается
-					budgetStop = true;
-					break;
-				}
-				if (loads >= Math.max(1, config.chunks_per_tick)
-						|| (passDeadline != 0L && System.nanoTime() > passDeadline)) {
-					// не хватило тика: «не знаю», повторим в следующем проходе
-					return 0;
-				}
-				level.getChunk(chunkX, chunkZ);
-				data.gen_count++;
-				loads++;
+				return 0;
 			}
 			int h = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz);
 			if (h <= level.getMinY() + 2) {
@@ -1961,7 +1941,7 @@ public final class AnomalyScars {
 			// окно по Y: игрок в шахте под следом не должен замораживать опа наверху
 			int bx = (int) Math.floor(op.x);
 			int bz = (int) Math.floor(op.z);
-			if (level.getChunkSource().hasChunk(bx >> 4, bz >> 4)) {
+			if (AnomalyChunks.loaded(level, bx >> 4, bz >> 4)) {
 				double oy = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz);
 				if (Math.abs(player.getY() - oy) > 24.0) {
 					continue;
@@ -2027,7 +2007,7 @@ public final class AnomalyScars {
 		}
 		int bx = (int) Math.floor(x);
 		int bz = (int) Math.floor(z);
-		if (!level.getChunkSource().hasChunk(bx >> 4, bz >> 4)) {
+		if (!AnomalyChunks.loaded(level, bx >> 4, bz >> 4)) {
 			return 0;
 		}
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
@@ -2043,7 +2023,7 @@ public final class AnomalyScars {
 				}
 				int x0 = bx + dx;
 				int z0 = bz + dz;
-				if (!level.getChunkSource().hasChunk(x0 >> 4, z0 >> 4)) {
+				if (!AnomalyChunks.loaded(level, x0 >> 4, z0 >> 4)) {
 					continue;
 				}
 				int surface = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x0, z0);
@@ -2108,7 +2088,7 @@ public final class AnomalyScars {
 		}
 		int bx = (int) Math.floor(x);
 		int bz = (int) Math.floor(z);
-		if (!level.getChunkSource().hasChunk(bx >> 4, bz >> 4)) {
+		if (!AnomalyChunks.loaded(level, bx >> 4, bz >> 4)) {
 			return 0;
 		}
 		int side = (int) Math.ceil(radius);
@@ -2120,7 +2100,7 @@ public final class AnomalyScars {
 				}
 				int x0 = bx + dx;
 				int z0 = bz + dz;
-				if (!level.getChunkSource().hasChunk(x0 >> 4, z0 >> 4)) {
+				if (!AnomalyChunks.loaded(level, x0 >> 4, z0 >> 4)) {
 					continue;
 				}
 				int surface = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x0, z0);
@@ -2146,7 +2126,7 @@ public final class AnomalyScars {
 		}
 		int bx = (int) Math.floor(x);
 		int bz = (int) Math.floor(z);
-		if (!level.getChunkSource().hasChunk(bx >> 4, bz >> 4)) {
+		if (!AnomalyChunks.loaded(level, bx >> 4, bz >> 4)) {
 			return 0;
 		}
 		int side = (int) Math.ceil(radius);
@@ -2158,7 +2138,7 @@ public final class AnomalyScars {
 				}
 				int x0 = bx + dx;
 				int z0 = bz + dz;
-				if (!level.getChunkSource().hasChunk(x0 >> 4, z0 >> 4)) {
+				if (!AnomalyChunks.loaded(level, x0 >> 4, z0 >> 4)) {
 					continue;
 				}
 				int surface = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x0, z0);

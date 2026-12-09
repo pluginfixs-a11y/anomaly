@@ -157,7 +157,7 @@ public final class AnomalyMadness {
 		double z = player.getZ() + Math.cos(angle) * dist;
 		int bx = (int) Math.floor(x);
 		int bz = (int) Math.floor(z);
-		if (!level.getChunkSource().hasChunk(bx >> 4, bz >> 4)) {
+		if (!AnomalyChunks.loaded(level, bx >> 4, bz >> 4)) {
 			return;
 		}
 		int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz);

@@ -289,7 +289,7 @@ public final class AnomalyEffects {
 		double dist = Math.hypot(zone.coreX() - player.getX(), zone.coreZ() - player.getZ());
 		int bx = (int) Math.floor(zone.coreX());
 		int bz = (int) Math.floor(zone.coreZ());
-		boolean loaded = level.getChunkSource().hasChunk(bx >> 4, bz >> 4);
+		boolean loaded = AnomalyChunks.loaded(level, bx >> 4, bz >> 4);
 		if (dist > 448.0 || !loaded) {
 			// ядро вне кадра или его чанк не загружен: указатель на него в 28 блоках от игрока,
 			// туда же смотрит столб. Так ориентир есть и в середине трёхкилометровой зоны
@@ -331,7 +331,7 @@ public final class AnomalyEffects {
 		double z = player.getZ() + dz * reach;
 		int bx = (int) Math.floor(x);
 		int bz = (int) Math.floor(z);
-		double ground = level.getChunkSource().hasChunk(bx >> 4, bz >> 4)
+		double ground = AnomalyChunks.loaded(level, bx >> 4, bz >> 4)
 				? level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz)
 				: player.getY() - 1.0;
 		double y = Math.max(ground, player.getY() - 16.0) + 1.0;
@@ -377,7 +377,7 @@ public final class AnomalyEffects {
 			}
 			int bx = (int) Math.floor(ax);
 			int bz = (int) Math.floor(az);
-			if (!level.getChunkSource().hasChunk(bx >> 4, bz >> 4)) {
+			if (!AnomalyChunks.loaded(level, bx >> 4, bz >> 4)) {
 				continue;
 			}
 			double y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz);
@@ -503,7 +503,7 @@ public final class AnomalyEffects {
 			}
 			int bx = (int) Math.floor(point[0]);
 			int bz = (int) Math.floor(point[1]);
-			if (!level.getChunkSource().hasChunk(bx >> 4, bz >> 4)) {
+			if (!AnomalyChunks.loaded(level, bx >> 4, bz >> 4)) {
 				continue;
 			}
 			double y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz) + 0.6;
@@ -538,7 +538,7 @@ public final class AnomalyEffects {
 	static void scarTelegraph(ServerLevel level, double x, double z, int color) {
 		int bx = (int) Math.floor(x);
 		int bz = (int) Math.floor(z);
-		if (!level.getChunkSource().hasChunk(bx >> 4, bz >> 4)) {
+		if (!AnomalyChunks.loaded(level, bx >> 4, bz >> 4)) {
 			return;
 		}
 		double y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz) + 0.6;

@@ -379,7 +379,7 @@ public final class AnomalyCommand {
 			if (loaded >= 64) {
 				break;
 			}
-			if (level.getChunkSource().hasChunk(chunk[0], chunk[1])) {
+			if (AnomalyChunks.loaded(level, chunk[0], chunk[1])) {
 				continue;
 			}
 			level.getChunk(chunk[0], chunk[1]);
@@ -497,7 +497,7 @@ public final class AnomalyCommand {
 				int n = 0;
 				for (int i = 0; i < op.columnCount(); i++) {
 					int[] column = op.column(i);
-					if (column == null || !level.getChunkSource().hasChunk(column[0] >> 4, column[1] >> 4)) {
+					if (column == null || !AnomalyChunks.loaded(level, column[0] >> 4, column[1] >> 4)) {
 						continue;
 					}
 					n += AnomalyScars.applyColumn(level, op, column[0], column[1]);
