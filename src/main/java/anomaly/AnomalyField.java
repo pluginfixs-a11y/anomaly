@@ -26,14 +26,14 @@ import java.util.Set;
  * <p>
  * Поле лежит в {@code world/data/anomaly_field.json} — обычным текстом, чтобы его можно было
  * посмотреть глазами и поправить руками. Пишется атомарно (временный файл + переименование),
- * а сохраняется: на изменения не чаще раза в 30 секунд, раз в пять минут для часов и на остановке.
+ * а сохраняется: раз в 5–12 минут (интервал растёт с файлом), раз в час на пустом сервере и на остановке.
  * <p>
  * Тик дешёвый: у аномалии нет пошагового состояния, поэтому обход списка — это проверка возраста
  * и сжатия у центра, а не расчёт формы. Форма и позиция считаются только тогда, когда о них
  * спросили (эффекты игрока, отладочный контур).
  */
 public final class AnomalyField {
-	// без pretty: файл на 600 зон весит втрое меньше, а пишется он каждые 30 секунд
+	// без pretty: файл на 850 зон весит втрое меньше, а пишется он раз в 5–12 минут
 	private static final Gson GSON = new GsonBuilder().create();
 	private static final String FILE_NAME = "anomaly_field.json";
 	private static final long HOUR_MS = 3_600_000L;
@@ -50,6 +50,22 @@ public final class AnomalyField {
 	private static long lastBytes;
 	/** Жёсткий предел: если MSPT не даёт сохранить, пишем всё равно — терять данные дороже. */
 	private static final long FORCED_SAVE_MS = 15L * 60_000L;
+	/**
+	 * Пустой сервер: снимок раз в час. Поле на 850 зон весит 2 МБ, и Gson на тик-потоке
+	 * стоит 30–80 мс — писать это раз в пять минут, когда в мире никого нет, незачем.
+	 */
+	private static final long IDLE_SAVE_MS = 60L * 60_000L;
+	/** Сейв дороже этого — уже не «чуть больше 25 мс», а несколько тиков: только тогда WARN. */
+	private static final long SLOW_SAVE_MS = 200L;
+	/** Худшее время снимка с последней строки в лог и когда она была. */
+	private static long worstSaveMs;
+	private static long worstSaveBytes;
+	private static long lastSaveNoteMs;
+	private static long lastSlowSaveMs;
+	/** Повтор после отказа записи: минута, дальше вдвое дольше, но не реже раза в 15 минут. */
+	private static final long RETRY_MS = 60_000L;
+	private static volatile long retryAtMs;
+	private static volatile int saveFailures;
 
 	/** Интервал снимка: от 5 минут на 1 МБ до 12 минут на 8 МБ. */
 	private static long saveIntervalMs() {
@@ -88,6 +104,14 @@ public final class AnomalyField {
 		AnomalyClock.resetScale();
 		lastTickFieldMs = data.clock_ms;
 		lastSaveMs = System.currentTimeMillis();
+		// новый мир в той же JVM не должен наследовать замеры и отложенный повтор прошлого
+		worstSaveMs = 0L;
+		worstSaveBytes = 0L;
+		lastSaveNoteMs = 0L;
+		lastSlowSaveMs = 0L;
+		retryAtMs = 0L;
+		saveFailures = 0;
+		lastBytes = 0L;
 		random = new Random(server.overworld().getSeed() ^ 0x9E3779B97F4A7C15L ^ System.nanoTime());
 
 		AnomalyConfig config = AnomalyMod.config;
@@ -207,14 +231,17 @@ public final class AnomalyField {
 			dirty = true;
 		}
 		long real = System.currentTimeMillis();
-		// Файл на 600 зон — 1.3 МБ: Gson-сериализация идёт на тик-потоке (20–50 мс), поэтому
-		// не чаще раза в 5 минут и только когда сервер не задыхается. Запись на диск — в фоне
-		boolean due = real - lastSaveMs > saveIntervalMs();
+		// Файл на 850 зон — 2 МБ: Gson-сериализация идёт на тик-потоке (30–80 мс), поэтому
+		// не чаще раза в 5 минут и только когда сервер не задыхается. Запись на диск — в фоне.
+		// Без игроков поле всё равно стареет, но сейв в пустоту — раз в час, не чаще.
+		boolean empty = server.getPlayerList().getPlayers().isEmpty();
+		boolean due = real - lastSaveMs > (empty ? IDLE_SAVE_MS : saveIntervalMs());
 		boolean calm = server.getAverageTickTimeNanos() / 1_000_000.0 < 40.0;
 		// на живом сервере MSPT 40–50 держится постоянно: без жёсткого предела сейв не
 		// случался бы никогда, и падение теряло бы все рождения и прогресс следов
-		boolean overdue = real - lastSaveMs > FORCED_SAVE_MS;
-		if (dirty && (overdue || (due && calm))) {
+		boolean overdue = real - lastSaveMs > (empty ? IDLE_SAVE_MS * 2L : FORCED_SAVE_MS);
+		boolean retry = retryAtMs > 0L && real >= retryAtMs;
+		if (dirty && (retry || overdue || (due && calm))) {
 			if (overdue && !calm) {
 				warnOnce("снимок поля", new IllegalStateException(
 						"сейв откладывался " + Math.round((real - lastSaveMs) / 60_000.0) + " мин"));
@@ -237,6 +264,47 @@ public final class AnomalyField {
 		}
 		lastWarnMs = now;
 		AnomalyMod.LOGGER.warn("Anomaly: проход «{}» упал ({}), поле продолжает жить", what, e.toString());
+	}
+
+	/**
+	 * Цена снимка поля. Раньше каждый сейв дольше 25 мс писал WARN «упал» с выдуманным
+	 * исключением: на поле 2 МБ это строка каждые пять минут, и лог выглядел как поток
+	 * падений при пустом сервере. Теперь: WARN — только когда сейв правда стоит тика
+	 * (200 мс), а обычные 30–80 мс раз в час уходят одной строкой INFO с худшим значением.
+	 */
+	private static void reportSaveCost(long ms, long bytes) {
+		if (ms >= worstSaveMs) {
+			worstSaveMs = ms;
+			worstSaveBytes = bytes;
+		}
+		long now = System.currentTimeMillis();
+		if (ms >= SLOW_SAVE_MS && now - lastSlowSaveMs > 60_000L) {
+			lastSlowSaveMs = now;
+			AnomalyMod.LOGGER.warn("Anomaly: сохранение поля заняло {} мс ({} КБ) — это простой тик-потока, не ошибка",
+					worstSaveMs, worstSaveBytes / 1024);
+			// событие уже названо: не повторять его же в часовой строке
+			worstSaveMs = 0L;
+			worstSaveBytes = 0L;
+			return;
+		}
+		if (worstSaveMs > 25L && now - lastSaveNoteMs > 3_600_000L) {
+			lastSaveNoteMs = now;
+			AnomalyMod.LOGGER.info("Anomaly: сохранение поля — худшее {} мс за час, {} КБ",
+					worstSaveMs, worstSaveBytes / 1024);
+			worstSaveMs = 0L;
+			worstSaveBytes = 0L;
+		}
+	}
+
+	/** Запись не удалась: повтор через минуту, дальше вдвое дольше, но не реже раза в 15 минут. */
+	private static void scheduleRetry() {
+		saveFailures = Math.min(saveFailures + 1, 15);
+		retryAtMs = System.currentTimeMillis() + RETRY_MS * saveFailures;
+	}
+
+	private static void saveSucceeded() {
+		saveFailures = 0;
+		retryAtMs = 0L;
 	}
 
 	/** Пометить поле грязным: зовут те, кто меняет данные без изменения состава (кормление, генерации). */
@@ -871,8 +939,8 @@ public final class AnomalyField {
 	// --- сохранение ---
 
 	/**
-	 * Один поток на запись: тик-поток только сериализует снимок (это десяток миллисекунд раз
-	 * в 30 с), а диск и переименование делает воркер. Иначе блокирующая запись 1.3 МБ входила
+	 * Один поток на запись: тик-поток только сериализует снимок (30–80 мс на 2 МБ, раз в 5–12 минут),
+	 * а диск и переименование делает воркер. Иначе блокирующая запись 1.3 МБ входила
 	 * в серверный тик и давала рывок ровно тогда, когда в зоне кто-то стоит.
 	 */
 	private static final java.util.concurrent.ExecutorService WRITER =
@@ -902,7 +970,12 @@ public final class AnomalyField {
 		}
 		json = GSON.toJson(data);
 		boolean ok = writeLocked(file, json, seq);
-		// не сбросили dirty при сбое: следующая попытка будет, а не через пять минут
+		if (ok) {
+			saveSucceeded();
+		} else {
+			scheduleRetry();
+		}
+		// не сбросили dirty при сбое: повтор будет по retryAtMs, а не через полный интервал
 		dirty = !ok;
 		return ok;
 	}
@@ -929,15 +1002,13 @@ public final class AnomalyField {
 				long started = System.nanoTime();
 				json = GSON.toJson(data);
 				long ms = (System.nanoTime() - started) / 1_000_000L;
-				lastBytes = json.length();
+				lastBytes = json.getBytes(StandardCharsets.UTF_8).length;
 				// Потолка на размер нет (population до 5000) — тогда сейв может стоить сотни мс.
 				// Роняем не тик, а знание: длительность видна в логе, а интервал растёт с файлом
-				if (ms > 25L) {
-					warnOnce("сериализация поля " + ms + " мс / " + (lastBytes / 1024) + " КБ",
-							new IllegalStateException("большое поле"));
-				}
+				reportSaveCost(ms, lastBytes);
 			} catch (RuntimeException e) {
 				AnomalyMod.LOGGER.error("Anomaly: не смог сериализовать поле", e);
+				scheduleRetry();
 				return;
 			}
 			seq = ++writeSeq;
@@ -950,13 +1021,17 @@ public final class AnomalyField {
 					// без внешнего замка: writeLocked сам берёт его коротко на сверку и move,
 					// а запись 1.3 МБ идёт вне лока — иначе /stop ждал бы диск
 					boolean ok = writeLocked(file, json, seq);
-					if (!ok) {
+					if (ok) {
+						saveSucceeded();
+					} else {
 						dirty = true;
+						scheduleRetry();
 					}
 				} catch (RuntimeException e) {
 					// воркер не должен умереть молча: иначе поле перестанет сохраняться совсем
 					AnomalyMod.LOGGER.error("Anomaly: фоновая запись поля упала", e);
 					dirty = true;
+					scheduleRetry();
 				} finally {
 					saving = false;
 				}
@@ -965,6 +1040,7 @@ public final class AnomalyField {
 			// пул отказал: иначе saving останется true и поле перестанет сохраняться до рестарта
 			saving = false;
 			dirty = true;
+			scheduleRetry();
 			AnomalyMod.LOGGER.error("Anomaly: не смог поставить запись поля в очередь", rejected);
 		}
 	}
