@@ -65,13 +65,14 @@ public final class AnomalyPortals {
 		while (it.hasNext()) {
 			ServerPlayer online = server.getPlayerList().getPlayer(it.next());
 			if (online == null) {
-				if (!AnomalyRules.activePoint(online.level(), online.getX(), online.getZ())) {
-					it.remove();
-					continue;
-				}
 				it.remove();
 				continue;
 			}
+			if (!AnomalyRules.activePoint(online.level(), online.getX(), online.getZ())) {
+				it.remove();
+				continue;
+			}
+
 			if (online.level() != server.overworld()) {
 				continue;
 			}
