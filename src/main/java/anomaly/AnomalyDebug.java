@@ -53,7 +53,7 @@ public final class AnomalyDebug {
 			return;
 		}
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-			if (!SHOWING.contains(player.getUUID())) {
+			if (!SHOWING.contains(player.getUUID()) || !AnomalyRules.activePlayer(player)) {
 				continue;
 			}
 			long now = AnomalyClock.now();

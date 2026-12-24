@@ -335,6 +335,9 @@ public enum AnomalyComponent {
 	/** Внутри зоны: пассивные действуют на игрока. {@code dose} 0..1, {@code intensity} — синергии и ночь. */
 	public void apply(ServerLevel level, ServerPlayer player, Zone zone, AnomalyState state, double dose,
 			double intensity, double seconds, AnomalyConfig config) {
+		if (!AnomalyRules.activePoint(level, player.getX(), player.getZ())) {
+			return;
+		}
 		switch (this) {
 			case HUNGER_DRAIN -> player.causeFoodExhaustion((float) (0.02 * dose * intensity * seconds));
 			case SATURATION_BURN -> {
@@ -409,6 +412,9 @@ public enum AnomalyComponent {
 	 * Частицы ставятся у самого игрока, а не в центре зоны: у области в три километра центра не видно.
 	 */
 	public void pulse(ServerLevel level, ServerPlayer player, Zone zone, AnomalyConfig config, AnomalyState state) {
+		if (!AnomalyRules.activePoint(level, player.getX(), player.getZ())) {
+			return;
+		}
 		var rnd = player.getRandom();
 		double sd = zone.signedDistance(player.getX(), player.getZ());
 		// пассивные компоненты действуют внутри зоны: их звуки и пыль снаружи вводили бы в
@@ -453,6 +459,9 @@ public enum AnomalyComponent {
 					double[] spot = eventSpot(level, player, zone, rnd);
 					double x = spot[0];
 					double z = spot[1];
+					if (!AnomalyRules.activePoint(level, x, z)) {
+						return;
+					}
 					double y = surfaceOr(level, x, z, player.getY()) + 1.0;
 					level.sendParticles(player, ParticleTypes.EXPLOSION, true, true, x, y, z, 1, 0.0, 0.0, 0.0, 0.0);
 					// радиус слышимости ванильного звука = max(16, 16·vol): 0.35 до игрока не доходил
@@ -472,6 +481,9 @@ public enum AnomalyComponent {
 					double[] spot = eventSpot(level, player, zone, rnd);
 					double x = spot[0];
 					double z = spot[1];
+					if (!AnomalyRules.activePoint(level, x, z)) {
+						return;
+					}
 					double boltY = surfaceOr(level, x, z, player.getY());
 					AnomalyEffects.visualBolt(level, x, boltY, z);
 					// молния должна бить: визуальная вспышка без урона учила, что гроза безопасна
@@ -495,6 +507,9 @@ public enum AnomalyComponent {
 			case GLOW_ALL -> {
 				if (state.pulseTicks % 40 < state.lastStep) {
 					for (LivingEntity entity : nearby(level, player, 24.0)) {
+						if (AnomalyRules.inSafeZone(entity.getX(), entity.getZ())) {
+							continue;
+						}
 						entity.addEffect(new MobEffectInstance(MobEffects.GLOWING, 60, 0, false, false, false));
 					}
 				}
@@ -504,7 +519,8 @@ public enum AnomalyComponent {
 					for (LivingEntity entity : nearby(level, player, 24.0)) {
 						// за краем зоны только косметика: иначе животные у базы взлетают
 						// и падают с уроном
-						if (zone.signedDistance(entity.getX(), entity.getZ()) > 0.0) {
+						if (zone.signedDistance(entity.getX(), entity.getZ()) > 0.0
+								|| AnomalyRules.inSafeZone(entity.getX(), entity.getZ())) {
 							continue;
 						}
 						entity.addEffect(new MobEffectInstance(MobEffects.LEVITATION, 40, 0, false, true, true));
@@ -524,7 +540,8 @@ public enum AnomalyComponent {
 					for (ItemEntity item : level.getEntitiesOfClass(ItemEntity.class,
 							new AABB(player.getX() - 16.0, player.getY() - 6.0, player.getZ() - 16.0,
 									player.getX() + 16.0, player.getY() + 8.0, player.getZ() + 16.0))) {
-						if (zone.signedDistance(item.getX(), item.getZ()) <= 0.0) {
+						if (zone.signedDistance(item.getX(), item.getZ()) <= 0.0
+								&& !AnomalyRules.inSafeZone(item.getX(), item.getZ())) {
 							item.push(0.0, 0.08, 0.0);
 						}
 					}
@@ -656,8 +673,8 @@ public enum AnomalyComponent {
 	 */
 	private static boolean canMark(ServerLevel level, double x, double z) {
 		AnomalyConfig config = AnomalyMod.config;
-		return config.scar_enabled
-				&& Math.hypot(x, z) >= config.suppress_until
+		return AnomalyRules.isOverworld(level) && config.scar_enabled
+				&& Math.hypot(x, z) >= config.suppress_until && !AnomalyRules.inSafeZone(x, z)
 				// незагруженный чанк не трогаем: getBlockState и setBlock там тянут
 				// генерацию в тик-потоке (с c2me 26.3 это дедлок главного потока)
 				&& AnomalyChunks.loaded(level, (int) Math.floor(x) >> 4, (int) Math.floor(z) >> 4)
@@ -677,7 +694,7 @@ public enum AnomalyComponent {
 			double far = 40.0 + rnd.nextDouble() * 100.0;
 			double fx = player.getX() + Math.cos(angle) * far;
 			double fz = player.getZ() + Math.sin(angle) * far;
-			if (zone.signedDistance(fx, fz) <= 0.0
+			if (zone.signedDistance(fx, fz) <= 0.0 && AnomalyRules.activePoint(level, fx, fz)
 					&& AnomalyChunks.loaded(level, (int) Math.floor(fx) >> 4, (int) Math.floor(fz) >> 4)) {
 				return new double[]{fx, fz};
 			}
@@ -723,6 +740,9 @@ public enum AnomalyComponent {
 		AABB box = new AABB(player.getX() - 32.0, player.getY() - 16.0, player.getZ() - 32.0,
 				player.getX() + 32.0, player.getY() + 16.0, player.getZ() + 32.0);
 		for (Mob mob : level.getEntitiesOfClass(Mob.class, box)) {
+			if (AnomalyRules.inSafeZone(mob.getX(), mob.getZ())) {
+				continue;
+			}
 			var range = mob.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.FOLLOW_RANGE);
 			if (range != null && !range.hasModifier(EARS_ID)) {
 				range.addTransientModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(
@@ -744,6 +764,9 @@ public enum AnomalyComponent {
 		double dist = 24.0 + rnd.nextDouble() * 16.0;
 		double sx = player.getX() + Math.cos(angle) * dist;
 		double sz = player.getZ() + Math.sin(angle) * dist;
+		if (!AnomalyRules.activePoint(level, sx, sz)) {
+			return;
+		}
 		int bx = (int) Math.floor(sx);
 		int bz = (int) Math.floor(sz);
 		if (!AnomalyChunks.loaded(level, bx >> 4, bz >> 4)) {
@@ -812,6 +835,9 @@ public enum AnomalyComponent {
 				if (!AnomalyChunks.loaded(level, (baseX + dx) >> 4, (baseZ + dz) >> 4)) {
 					continue;
 				}
+				if (AnomalyRules.inSafeZone(baseX + dx, baseZ + dz)) {
+					continue;
+				}
 				for (int dy = -3; dy <= 3; dy++) {
 					pos.set(baseX + dx, baseY + dy, baseZ + dz);
 					BlockState state = level.getBlockState(pos);
@@ -845,6 +871,9 @@ public enum AnomalyComponent {
 	private static void anvilRain(ServerLevel level, ServerPlayer player, net.minecraft.util.RandomSource rnd) {
 		double x = player.getX() + (rnd.nextDouble() - 0.5) * 6.0;
 		double z = player.getZ() + (rnd.nextDouble() - 0.5) * 6.0;
+		if (!AnomalyRules.activePoint(level, x, z)) {
+			return;
+		}
 		int bx = (int) Math.floor(x);
 		int bz = (int) Math.floor(z);
 		if (!AnomalyChunks.loaded(level, bx >> 4, bz >> 4)) {
@@ -874,6 +903,9 @@ public enum AnomalyComponent {
 			double r = radius + (rnd.nextDouble() - 0.5) * 3.0;
 			double x = player.getX() + Math.cos(angle) * r;
 			double z = player.getZ() + Math.sin(angle) * r;
+			if (AnomalyRules.inSafeZone(x, z)) {
+				continue;
+			}
 			level.sendParticles(player, ink, true, true, x, player.getY() + 0.6 + rnd.nextDouble() * 1.6, z,
 					2, 0.25, 0.35, 0.25, 0.0);
 			// голос в самой точке: шёпот «с той стороны», а не в ушах игрока.

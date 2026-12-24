@@ -8,7 +8,7 @@
 
 - JDK 25 (`C:/Program Files/Java/jdk-25.0.2`, прописан в `gradle.properties`), `GRADLE_USER_HOME=D:\caches\gradle`.
 - `.\gradlew.bat build` → `build\libs\anomaly-<version>.jar` (+ `-sources.jar`).
-- Самопроверка (250 проверок): dev-сервер `run\` (порт 25566, плоский мир `selftest`, `run\eula.txt` есть),
+- Самопроверка (0.3.8: 256 проверок): dev-сервер `run\` (порт 25566, плоский мир `selftest`, `run\eula.txt` есть),
   запуск `ANOMALY_SELFTEST=1 ANOMALY_SELFTEST_EXIT=1 .\gradlew.bat runServer`; в логе ждать
   `SELFTEST: N из M — PASS`. В игре то же — `/anomaly selftest`. Env, а не `-D`: `-D` из `gradlew runServer`
   до JVM игры не доходит.
@@ -16,6 +16,15 @@
   рестарт — **только из панели** play2go: у агента нет ни панельных учёток, ни RCON на облаке.
 
 ## Инварианты (не нарушать)
+
+- **Границы мира (24.12.2026, 0.3.8).** Аномалии существуют только в Верхнем мире: в аду и Энде
+  не действуют ни эффекты, ни звук, ни частицы, ни доза/остаток, ни узлы, ни портальные правила,
+  ни спавн-миксин. Ближе 3000 блоков от центра (0, 0) аномалии не влияют на игрока и не видны
+  совсем: гейт `AnomalyRules.activePoint/activePlayer/inSafeZone` стоит в `AnomalyMod.tickPlayer`,
+  `AnomalyField.near/heralds/bornSignals`, `AnomalyEffects` (все публичные входы), `AnomalyComponent.apply/pulse`,
+  `AnomalyResidue`, `AnomalyMadness`, `AnomalyScars`, `AnomalyNodes`, `AnomalyDebug` и обоих миксинах.
+  `overworld_only` в конфиге больше не выключатель: правило жёсткое. Спавн/подавление дополнительно
+  не опускаются ближе `SAFE_RADIUS`, даже если конфиг уменьшил `spawn_min_radius`/`suppress_until`.
 
 - **Часы поля двигает тик, а не ход настенных часов.** `AnomalyClock.tick()` вызывается из `AnomalyField.tick()`
   (раз в 20 тиков сервера) и добавляет реальное время с прошлого тика, но не больше 2 с (`MAX_STEP_MS`),

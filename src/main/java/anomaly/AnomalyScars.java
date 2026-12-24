@@ -616,6 +616,9 @@ public final class AnomalyScars {
 	 * @return true, если тикет действительно выдан
 	 */
 	static boolean requestChunkBudgeted(ServerLevel level, int chunkX, int chunkZ) {
+		if (!AnomalyRules.activePoint(level, (chunkX << 4) + 8.0, (chunkZ << 4) + 8.0)) {
+			return false;
+		}
 		if (level.getChunkSource().hasChunk(chunkX, chunkZ)) {
 			return false;
 		}
@@ -698,6 +701,9 @@ public final class AnomalyScars {
 	 */
 	public static boolean tick(MinecraftServer server, ServerLevel level, AnomalyFieldData data,
 			AnomalyConfig config) {
+		if (!AnomalyRules.isOverworld(level)) {
+			return false;
+		}
 		try {
 			boolean moved = pass(server, level, data, config);
 			// дрип только если проход не задохнулся по mspt: иначе очередь копила бы следы,
@@ -785,7 +791,8 @@ public final class AnomalyScars {
 					}
 					// ближе полосы подавления мир не трогаем даже случайно задрейфовавшей зоной.
 					// Проверка до загрузки чанка: иначе подавленный план всё равно генерирует мир.
-					if (Math.hypot(column[0], column[1]) < config.suppress_until) {
+					if (AnomalyRules.inSafeZone(column[0], column[1])
+							|| Math.hypot(column[0], column[1]) < config.suppress_until) {
 						anomaly.scar_cursor++;
 						continue;
 					}
@@ -967,6 +974,9 @@ public final class AnomalyScars {
 	 *                   5-мс бюджет). Команды и тесты зовут версию без флага.
 	 */
 	static int applyColumn(ServerLevel level, ScarOp op, int x, int z, boolean playerFree) {
+		if (!AnomalyRules.activePoint(level, x, z)) {
+			return 0;
+		}
 		// чанк уже загружен вызывающим: иначе getHeight отдаёт минимум мира
 		int height = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
 		if (height <= level.getMinY() + 3 || height >= level.getMaxY() - 2) {
@@ -2027,6 +2037,9 @@ public final class AnomalyScars {
 	 * вырезало бы крышу у него над головой (или правило бы невидимый пол в 50 блоках наверху).
 	 */
 	public static int microCrater(ServerLevel level, double x, double z, double radius, int depth, double nearY) {
+		if (!AnomalyRules.activePoint(level, x, z)) {
+			return 0;
+		}
 		if (!microBudget(level)) {
 			return 0;
 		}
@@ -2048,7 +2061,7 @@ public final class AnomalyScars {
 				}
 				int x0 = bx + dx;
 				int z0 = bz + dz;
-				if (!AnomalyChunks.loaded(level, x0 >> 4, z0 >> 4)) {
+				if (AnomalyRules.inSafeZone(x0, z0) || !AnomalyChunks.loaded(level, x0 >> 4, z0 >> 4)) {
 					continue;
 				}
 				int surface = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x0, z0);
@@ -2108,6 +2121,9 @@ public final class AnomalyScars {
 
 	/** Гарь от молнии: мёртвая земля и снесённые растения в маленьком пятне. */
 	public static int scorch(ServerLevel level, double x, double z, double radius, double nearY) {
+		if (!AnomalyRules.activePoint(level, x, z)) {
+			return 0;
+		}
 		if (!microBudget(level)) {
 			return 0;
 		}
@@ -2125,7 +2141,7 @@ public final class AnomalyScars {
 				}
 				int x0 = bx + dx;
 				int z0 = bz + dz;
-				if (!AnomalyChunks.loaded(level, x0 >> 4, z0 >> 4)) {
+				if (AnomalyRules.inSafeZone(x0, z0) || !AnomalyChunks.loaded(level, x0 >> 4, z0 >> 4)) {
 					continue;
 				}
 				int surface = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x0, z0);
@@ -2146,6 +2162,9 @@ public final class AnomalyScars {
 
 	/** Наледь от холода: слой снега на твёрдой земле, не на листве и не на кактусах. */
 	public static int frost(ServerLevel level, double x, double z, double radius, double nearY) {
+		if (!AnomalyRules.activePoint(level, x, z)) {
+			return 0;
+		}
 		if (!microBudget(level)) {
 			return 0;
 		}
@@ -2163,7 +2182,7 @@ public final class AnomalyScars {
 				}
 				int x0 = bx + dx;
 				int z0 = bz + dz;
-				if (!AnomalyChunks.loaded(level, x0 >> 4, z0 >> 4)) {
+				if (AnomalyRules.inSafeZone(x0, z0) || !AnomalyChunks.loaded(level, x0 >> 4, z0 >> 4)) {
 					continue;
 				}
 				int surface = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x0, z0);

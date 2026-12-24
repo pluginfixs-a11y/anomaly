@@ -34,6 +34,9 @@ public final class AnomalyEffects {
 	/** Внутри зоны: пассивные компоненты по дозе. */
 	public static void apply(ServerLevel level, ServerPlayer player, Zone zone, AnomalyState state,
 			AnomalyConfig config, double seconds) {
+		if (!AnomalyRules.activePoint(level, player.getX(), player.getZ())) {
+			return;
+		}
 		List<AnomalyComponent> components = zone.components();
 		if (components.isEmpty()) {
 			return;
@@ -123,6 +126,9 @@ public final class AnomalyEffects {
 	 */
 	public static void ambience(ServerLevel level, ServerPlayer player, Zone zone, AnomalyConfig config,
 			AnomalyState state, boolean draw) {
+		if (!AnomalyRules.activePoint(level, player.getX(), player.getZ())) {
+			return;
+		}
 		double sd = zone.signedDistance(player.getX(), player.getZ());
 		if (sd > config.view_range) {
 			return;
@@ -536,6 +542,9 @@ public final class AnomalyEffects {
 
 	/** Сигнал перед следом: мир не должен менять блоки молча. */
 	static void scarTelegraph(ServerLevel level, double x, double z, int color) {
+		if (!AnomalyRules.activePoint(level, x, z)) {
+			return;
+		}
 		int bx = (int) Math.floor(x);
 		int bz = (int) Math.floor(z);
 		if (!AnomalyChunks.loaded(level, bx >> 4, bz >> 4)) {
@@ -554,6 +563,9 @@ public final class AnomalyEffects {
 
 	/** Вход в аномалию: звук и вспышка пыли у ног. Текст в UI не выводим — механики объясняются средой. */
 	public static void entry(ServerLevel level, ServerPlayer player, Zone zone) {
+		if (!AnomalyRules.activePoint(level, player.getX(), player.getZ())) {
+			return;
+		}
 		// звук входа не должен совпадать ни с одной подписью компонента: иначе «что это за
 		// зона» не отличить от «я вошёл»
 		level.playSound(null, player.getX(), player.getY(), player.getZ(),
@@ -594,6 +606,9 @@ public final class AnomalyEffects {
 	 * зона встаёт на место, и это не должно быть сюрпризом без знака.
 	 */
 	public static void birth(ServerLevel level, ServerPlayer player, double x, double z, int color) {
+		if (!AnomalyRules.activePoint(level, player.getX(), player.getZ()) || AnomalyRules.inSafeZone(x, z)) {
+			return;
+		}
 		int bx = (int) Math.floor(x);
 		int bz = (int) Math.floor(z);
 		// чанк точки рождения может быть не загружен: getHeight тогда тянет генерацию в тик-потоке
@@ -615,6 +630,10 @@ public final class AnomalyEffects {
 	 * «шаги» без источника. Ничего не наносит: это только знак, что здесь скоро будет плохо.
 	 */
 	public static void herald(ServerLevel level, ServerPlayer player, Anomaly anomaly, long now) {
+		if (!AnomalyRules.activePoint(level, player.getX(), player.getZ())
+				|| AnomalyRules.inSafeZone(anomaly.x0, anomaly.z0)) {
+			return;
+		}
 		var rnd = player.getRandom();
 		if (rnd.nextInt(40) != 0) {
 			return;
@@ -656,6 +675,9 @@ public final class AnomalyEffects {
 	 * помнит, что было плохо, но уже не знает, от чего именно.
 	 */
 	public static void lingering(ServerLevel level, ServerPlayer player, AnomalyState state, AnomalyConfig config) {
+		if (!AnomalyRules.activePoint(level, player.getX(), player.getZ())) {
+			return;
+		}
 		// в креативе игрок не болеет: после края зоны строителю не нужна слепота
 		if (player.isCreative()) {
 			return;
@@ -774,6 +796,9 @@ public final class AnomalyEffects {
 
 	/** Молния без огня и урона: только вспышка и гром. */
 	static void visualBolt(ServerLevel level, double x, double y, double z) {
+		if (!AnomalyRules.activePoint(level, x, z)) {
+			return;
+		}
 		LightningBolt bolt = EntityTypes.LIGHTNING_BOLT.create(level, EntitySpawnReason.TRIGGERED);
 		if (bolt == null) {
 			return;

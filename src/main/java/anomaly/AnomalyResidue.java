@@ -471,6 +471,9 @@ public final class AnomalyResidue {
 
 	/** Последствия остатка. Всё тихо, без текста: эффект — это и есть сообщение. */
 	private static void effects(ServerPlayer player, Entry entry, long now) {
+		if (!AnomalyRules.activePlayer(player)) {
+			return;
+		}
 		if (entry.hours >= DEEP_HUNGER) {
 			deepHunger(player, entry);
 		} else {
@@ -529,6 +532,9 @@ public final class AnomalyResidue {
 
 	/** «Оскомина»: в окно 5–10 минут из каждых 20 элитра не держит фейерверк. */
 	public static boolean mufflesFirework(ServerPlayer player) {
+		if (!AnomalyRules.activePlayer(player)) {
+			return false;
+		}
 		AnomalyConfig config = AnomalyMod.config;
 		if (config == null || !config.enabled || !config.residue_enabled || player.isCreative() || player.isSpectator()) {
 			return false;
@@ -542,6 +548,9 @@ public final class AnomalyResidue {
 
 	/** «Печать ада»: портал в Нижний не берёт. Возврат из Нижнего — не блокируем. */
 	public static boolean sealsNether(ServerPlayer player) {
+		if (!AnomalyRules.activePlayer(player)) {
+			return false;
+		}
 		AnomalyConfig config = AnomalyMod.config;
 		if (config == null || !config.enabled || !config.residue_enabled || player.isCreative() || player.isSpectator()) {
 			return false;
@@ -562,6 +571,9 @@ public final class AnomalyResidue {
 	}
 
 	public static double hazardScale(ServerPlayer player) {
+		if (!AnomalyRules.activePlayer(player)) {
+			return 1.0;
+		}
 		AnomalyConfig config = AnomalyMod.config;
 		if (config == null || !config.enabled || !config.residue_enabled) {
 			return 1.0;
@@ -582,6 +594,10 @@ public final class AnomalyResidue {
 	 * Мобы появляются в 8–16 блоках, сразу с целью на игроке: отсидеться у края не выйдет.
 	 */
 	public static void raidOnEnter(ServerLevel level, ServerPlayer player, Zone zone) {
+		if (!AnomalyRules.activePoint(level, player.getX(), player.getZ())
+				|| AnomalyRules.inSafeZone(zone.x(), zone.z())) {
+			return;
+		}
 		AnomalyConfig config = AnomalyMod.config;
 		if (config == null || !config.enabled || !config.residue_enabled || zone.remnant()) {
 			return;
@@ -625,6 +641,9 @@ public final class AnomalyResidue {
 
 	/** Отказ портала слышно и видно телом: портал гудит низко, а игрока отбрасывает кулдауном. */
 	public static void onPortalRefused(ServerPlayer player) {
+		if (!AnomalyRules.activePlayer(player)) {
+			return;
+		}
 		Entry entry = entry(player.getUUID());
 		long now = System.currentTimeMillis();
 		if (now - entry.lastRefuseMs < 1500L) {
@@ -669,7 +688,10 @@ public final class AnomalyResidue {
 			boolean skippedNight = entry.asleepAtNight && isDay(player);
 			entry.asleepSinceMs = 0L;
 			entry.asleepAtNight = false;
-			// «полежал минуту и встал» сном не считается: иначе кровать — бесплатный целитель.
+
+			if (!AnomalyRules.activePlayer(player)) {
+				return;
+			}			// «полежал минуту и встал» сном не считается: иначе кровать — бесплатный целитель.
 			// Ночь на сервере пропускают сразу, как лёг последний спящий (сон длится тик),
 			// поэтому «лёг ночью, встал днём» — тоже полноценный сон.
 			if ((sleptMs >= 60_000L || skippedNight) && entry.hours > 0.0) {

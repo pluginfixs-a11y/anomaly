@@ -50,7 +50,8 @@ public final class AnomalyMadness {
 	 * Сила шизы 0..1. Ноль означает «тихо»: игрок в своём доме, у него нет остатка и он не в зоне.
 	 */
 	static double intensity(double residueHours, double dose, double distance, double minDistance) {
-		if (!Double.isFinite(distance) || distance < minDistance) {
+		minDistance = Math.max(minDistance, AnomalyRules.SAFE_RADIUS);
+		if (!Double.isFinite(distance) || distance <= minDistance) {
 			return 0.0;
 		}
 		double fromResidue = (residueHours - AnomalyResidue.TREMOR)
@@ -97,7 +98,7 @@ public final class AnomalyMadness {
 		double intensity = intensity(AnomalyResidue.hours(player), state.dose, distance,
 				config.madness_min_distance);
 		if (intensity <= 0.0) {
-			if (distance < config.madness_min_distance) {
+			if (distance <= AnomalyRules.SAFE_RADIUS || distance < config.madness_min_distance) {
 				cleanup(player.getUUID());
 			}
 			return;
@@ -211,6 +212,9 @@ public final class AnomalyMadness {
 
 	/** Отладочный показ: один звук и фигура — не дожидаясь остатка в 12 часов. */
 	public static void demo(ServerPlayer player) {
+		if (!AnomalyRules.activePlayer(player)) {
+			return;
+		}
 		ServerLevel level = player.level();
 		sounds(level, player, 0.8);
 		figure(level, player);

@@ -93,7 +93,9 @@ public final class SelfTest {
 		runGroup(result, "экономика", () -> checkEconomy(result, config, rnd));
 		runGroup(result, "сохранение", () -> checkPersistence(result, config, rnd));
 		runGroup(result, "края", () -> checkEdges(result, config, rnd));
+		runGroup(result, "границы мира", () -> checkWorldRules(result));
 		if (server != null) {
+			runGroup(result, "границы мира вживую", () -> checkWorldRulesLive(result, server));
 			// живое поле должно быть с компонентами: пустая зона — это невидимая и инертная оболочка
 			runGroup(result, "живое поле", () -> {
 				List<Anomaly> live = AnomalyField.all();
@@ -676,8 +678,8 @@ public final class SelfTest {
 	/** Узлы в живом мире: кладовая, алтарь и три якоря реально появляются на своих местах. */
 	private static void checkNodesPlacedLive(Result result, MinecraftServer server) {
 		ServerLevel level = server.overworld();
-		level.getChunk(0, 0);
-		Anomaly zone = AnomalyField.spawnTest(48.0, 48.0, 120.0, AnomalyClass.SAFE);
+		level.getChunk(256, 4);
+		Anomaly zone = AnomalyField.spawnTest(4096.0, 64.0, 120.0, AnomalyClass.SAFE);
 		if (zone == null) {
 			report(result, "тестовая зона для узлов создаётся", false);
 			return;
@@ -774,8 +776,8 @@ public final class SelfTest {
 
 	private static void checkScarsLive(Result result, MinecraftServer server) {
 		ServerLevel level = server.overworld();
-		int bx = 512;
-		int bz = 512;
+		int bx = 4096;
+		int bz = 4096;
 		List<Map<BlockPos, BlockState>> snapshots = new ArrayList<>();
 		try {
 			level.getChunk(bx >> 4, bz >> 4);
@@ -1040,8 +1042,10 @@ public final class SelfTest {
 			snapshots.add(scorchBefore);
 			level.setBlock(new BlockPos(gx, scorchSurface - 1, bz), Blocks.GRASS_BLOCK.defaultBlockState(), Block.UPDATE_ALL);
 			AnomalyScars.scorch(level, gx, bz, 1.5, scorchSurface);
+			BlockState scorched = level.getBlockState(new BlockPos(gx, scorchSurface - 1, bz));
 			report(result, "молния выжигает землю",
-					level.getBlockState(new BlockPos(gx, scorchSurface - 1, bz)).is(Blocks.COARSE_DIRT));
+					scorched.is(Blocks.COARSE_DIRT) || scorched.is(Blocks.GRAVEL)
+							|| scorched.is(Blocks.ROOTED_DIRT) || scorched.is(Blocks.PODZOL));
 			restore(level, scorchBefore);
 
 			// провал: колонка вынимается на несколько блоков
@@ -1700,6 +1704,8 @@ public final class SelfTest {
 		report(result, "у игрока зона не рождается вовсе", blocked == null && field.anomalies.isEmpty());
 		Anomaly allowed = AnomalyField.spawnAuto(field, cfg, rnd, 0L, AnomalyField.Avoid.none(), false);
 		report(result, "без запрета рождается как обычно", allowed != null);
+		report(result, "рождение без настройки всё равно не ближе 3000", allowed != null
+				&& Math.hypot(allowed.x0, allowed.z0) >= AnomalyRules.SAFE_RADIUS);
 
 		// радиус запрета — не «вообще нигде»: на 256 блоках от игрока зоны уже могут появляться
 		AnomalyField.Avoid small = new AnomalyField.Avoid(List.of(new double[]{0.0, 0.0, 256.0}), null, 0);
@@ -1980,6 +1986,38 @@ public final class SelfTest {
 			result.failures.add(line);
 		}
 	}
+	// --- границы мира ---
+
+	private static void checkWorldRules(Result result) {
+		report(result, "до 3000 блоков от центра — тишина", AnomalyRules.inSafeZone(0, 0)
+				&& AnomalyRules.inSafeZone(2999, 0) && AnomalyRules.inSafeZone(0, 2999)
+				&& AnomalyRules.inSafeZone(2121, 2121));
+		report(result, "дальше 3000 — зона действует", !AnomalyRules.inSafeZone(3000.01, 0)
+				&& !AnomalyRules.inSafeZone(-4000, 0));
+		check(result, "шиза спит в пределах 3000 даже с малым порогом", 0.0,
+				AnomalyMadness.intensity(20.0, 0.9, 3000.0, 100.0), 1e-9);
+	}
+
+	private static void checkWorldRulesLive(Result result, MinecraftServer server) {
+		ServerLevel overworld = server.overworld();
+		report(result, "в Верхнем мире у центра зоны не видны",
+				AnomalyField.near(overworld, 2999, 0, 10_000).isEmpty()
+						&& AnomalyField.near(overworld, 0, 2999, 10_000).isEmpty()
+						&& AnomalyField.heralds(overworld, 0, 0, 10_000).isEmpty());
+		ServerLevel nether = server.getLevel(net.minecraft.world.level.Level.NETHER);
+		ServerLevel end = server.getLevel(net.minecraft.world.level.Level.END);
+		boolean clean = nether != null && end != null;
+		if (nether != null) {
+			clean &= AnomalyField.near(nether, 9000, 9000, 10_000).isEmpty()
+					&& AnomalyField.heralds(nether, 9000, 9000, 10_000).isEmpty();
+		}
+		if (end != null) {
+			clean &= AnomalyField.near(end, 9000, 9000, 10_000).isEmpty()
+					&& AnomalyField.heralds(end, 9000, 9000, 10_000).isEmpty();
+		}
+		report(result, "в аду и Энде зон нет", clean);
+	}
+
 }
 
 

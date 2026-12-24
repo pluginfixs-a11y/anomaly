@@ -35,6 +35,10 @@ public abstract class PortalProcessorMixin {
 	@Inject(method = "processPortalTeleportation", at = @At("RETURN"), cancellable = true)
 	private void anomaly$refuseNether(ServerLevel level, Entity entity, boolean canUsePortal,
 			CallbackInfoReturnable<Boolean> cir) {
+		if (!(entity instanceof ServerPlayer activePlayer)
+				|| !anomaly.AnomalyRules.activePlayer(activePlayer)) {
+			return;
+		}
 		if (cir.getReturnValue() && level.dimension() == Level.OVERWORLD
 				&& entity instanceof ServerPlayer player && AnomalyResidue.sealsNether(player)) {
 			AnomalyResidue.onPortalRefused(player);

@@ -89,6 +89,9 @@ public final class AnomalyNodes {
 				return InteractionResult.PASS;
 			}
 			BlockPos pos = hit.getBlockPos();
+			if (AnomalyRules.inSafeZone(pos.getX(), pos.getZ())) {
+				return InteractionResult.PASS;
+			}
 			if (!level.getBlockState(pos).is(Blocks.LODESTONE)) {
 				return InteractionResult.PASS;
 			}
@@ -110,7 +113,7 @@ public final class AnomalyNodes {
 					|| !serverLevel.dimension().equals(net.minecraft.world.level.Level.OVERWORLD)) {
 				return true;
 			}
-			if (!state.is(Blocks.CRYING_OBSIDIAN)) {
+			if (!state.is(Blocks.CRYING_OBSIDIAN) || AnomalyRules.inSafeZone(pos.getX(), pos.getZ())) {
 				return true;
 			}
 			Anomaly anomaly = anchorAt(serverLevel, pos);
@@ -172,6 +175,9 @@ public final class AnomalyNodes {
 	 * далеко от ядра, и ждать, пока игрок дойдёт до ядра, значило бы оставить рейд без якорей.
 	 */
 	public static void tick(MinecraftServer server, ServerLevel level, AnomalyConfig config) {
+		if (!AnomalyRules.isOverworld(level)) {
+			return;
+		}
 		if (!config.nodes_enabled) {
 			return;
 		}
@@ -184,7 +190,7 @@ public final class AnomalyNodes {
 		// до двух синхронных getChunk, и десяток зон в одном тике — это фриз
 		int nodeBudget = 1;
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-			if (player.level() != level) {
+			if (player.level() != level || !AnomalyRules.activePlayer(player)) {
 				continue;
 			}
 			if (nodeBudget <= 0) {
@@ -193,6 +199,9 @@ public final class AnomalyNodes {
 			for (Zone zone : AnomalyField.near(level, player.getX(), player.getZ(), REACH + NODE_SPREAD)) {
 				if (nodeBudget <= 0) {
 					break;
+				}
+				if (AnomalyRules.inSafeZone(zone.x(), zone.z())) {
+					continue;
 				}
 				if (zone.remnant() || zone.precursor()) {
 					continue;
@@ -314,6 +323,9 @@ public final class AnomalyNodes {
 	 * а узлы остаются там, где игрок их нашёл.
 	 */
 	private static boolean placeNodes(ServerLevel level, Anomaly anomaly, Zone zone) {
+		if (!AnomalyRules.activePoint(level, zone.x(), zone.z())) {
+			return false;
+		}
 		if (!Double.isFinite(anomaly.node_r) || anomaly.node_r <= 0.0) {
 			// кладовую ставим НЕ в ядре: в ядре 34 HP/мин, и «приз» за рейд обходился дороже
 			// дропа. Точка узлов на 30 % радиуса зоны — это уже риск, но ещё достижимо
@@ -406,6 +418,9 @@ public final class AnomalyNodes {
 	 * лоад каждые 25 минут на каждую зону поля — это сотни блокирующих чтений с диска впустую.
 	 */
 	private static boolean restoreCache(ServerLevel level, Anomaly anomaly, boolean occupied) {
+		if (!AnomalyRules.activePoint(level, anomaly.node_cx, anomaly.node_cz)) {
+			return false;
+		}
 		if (!anomaly.node_cache_ok || anomaly.remnant || anomaly.cache_restores >= CACHE_MAX_RESTORES) {
 			return false;
 		}
@@ -683,6 +698,9 @@ public final class AnomalyNodes {
 	// --- якоря и коллапс ---
 
 	private static BlockPos collapse(ServerLevel level, Anomaly anomaly, ServerPlayer actor) {
+		if (!AnomalyRules.activePoint(level, anomaly.node_cx, anomaly.node_cz)) {
+			return null;
+		}
 		Zone zone = anomaly.zone(AnomalyClock.now());
 		// чанки вокруг узла грузим ДО поиска места: ringSpot на незагруженном чанке возвращает
 		// null, и награда падала бы в колонку кладовой (а fillChest её чистит)
@@ -837,6 +855,9 @@ public final class AnomalyNodes {
 			anomaly.node_cz = zone.coreZ() + Math.sin(angle) * anomaly.node_r;
 		}
 		// команда — отладка: чанки узлов грузим сами, иначе ставить некуда
+		if (!AnomalyRules.activePoint(level, anomaly.node_cx, anomaly.node_cz)) {
+			return false;
+		}
 		for (double[] at : nodeSpots(anomaly, anomaly.node_cx, anomaly.node_cz, anomaly.node_r)) {
 			level.getChunk((int) Math.floor(at[0]) >> 4, (int) Math.floor(at[1]) >> 4);
 		}
@@ -879,6 +900,9 @@ public final class AnomalyNodes {
 
 	/** Отладочная команда: обрушить зону так же, как третий сломанный якорь. */
 	public static Collapse collapseNow(ServerLevel level, Anomaly anomaly) {
+		if (!AnomalyRules.isOverworld(level) || !AnomalyRules.activePoint(level, anomaly.node_cx, anomaly.node_cz)) {
+			return new Collapse(false, null);
+		}
 		if (anomaly.remnant || !anomaly.nodes_placed) {
 			return new Collapse(false, null);
 		}

@@ -117,17 +117,20 @@ public class AnomalyMod implements ModInitializer {
 			AnomalyMadness.cleanup(player.getUUID());
 			return;
 		}
-
-		// Нижний мир — тот же мир в масштабе 1:8. Рейд в аду на 2 тыс. блоков — это 16 км
-		// по Верхнему, и бесплатного обхода поля быть не должно. Проверка стоит ДО выхода по
-		// overworld_only: иначе оброк был бы мёртвым кодом
-		if (level.dimension() == Level.NETHER) {
-			netherToll(player, state, config, seconds);
+		// Аномалии живут только в Верхнем мире: в аду и Энде ни эффектов, ни звука, ни дозы.
+		// У наблюдателей доза просто спадает, не замирает; остаток при этом продолжает
+		// таять, чтобы смена измерения не была бесплатной паузой.
+		if (!AnomalyRules.isOverworld(level) || player.isSpectator()) {
+			state.leave(seconds, config);
+			state.coreTicks = 0;
+			state.hazardTicks = 0;
+			AnomalyMadness.cleanup(player.getUUID());
+			AnomalyResidue.update(player, seconds, null, state.dose);
+			return;
 		}
 
-		// вне Верхнего мира и у наблюдателей доза просто спадает, а не замирает;
-		// остаток при этом продолжает таять — иначе Нижний стал бы бесплатной паузой
-		if ((config.overworld_only && level.dimension() != Level.OVERWORLD) || player.isSpectator()) {
+		// Ядро мира: до 3000 блоков аномалии не действуют и не видны вообще.
+		if (AnomalyRules.inSafeZone(player.getX(), player.getZ())) {
 			state.leave(seconds, config);
 			state.coreTicks = 0;
 			state.hazardTicks = 0;
@@ -230,50 +233,6 @@ public class AnomalyMod implements ModInitializer {
 		return STATES.get(playerId);
 	}
 
-	/**
-	 * Нижний мир: 1 блок = 8 блоков Верхнего. Дальний рейд в аду обходил бы поле целиком —
-	 * ни дозы, ни остатка, ни времени. Поэтому глубина считается по координатам ×8: с 3.75 тыс.
-	 * блоков ада начинается то же, что с 30 км в Верхнем, и цена растёт так же.
-	 */
-	static void netherToll(ServerPlayer player, AnomalyState state, AnomalyConfig config, double seconds) {
-		if (player.isCreative() || player.isSpectator()) {
-			return;
-		}
-		double scaled = Math.hypot(player.getX(), player.getZ()) * 8.0;
-		// Первые 1500 блоков Верхнего мира (≈190 в аду) — зона портала: у своей стройки
-		// игрок не должен умирать. Дальше оброк берётся с первого шага и растёт квадратично
-		if (scaled < 1500.0) {
-			return;
-		}
-		double depth = Math.min(1.0, scaled / 24000.0);
-		double ramp = depth * depth;
-		state.dose = Math.min(1.0, state.dose + config.dose_gain_per_second * seconds * depth);
-		state.lastHazard = true;
-		AnomalyResidue.add(player.getUUID(), 3.0 * depth * seconds / 3600.0);
-		// свой счётчик: ветка overworld_only зовёт leave(), а он гасит hazardTicks —
-		// с ним урон в аду не срабатывал ни разу
-		state.netherTicks += AnomalyState.stepTicks(seconds);
-		// гул и пепел — за секунду ДО удара, а не в том же тике: игрок должен обернуться
-		if (state.netherTicks >= 100 && !state.netherWarned) {
-			state.netherWarned = true;
-			player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
-					net.minecraft.sounds.SoundEvents.SOUL_ESCAPE.value(),
-					net.minecraft.sounds.SoundSource.AMBIENT, 0.9f + 0.7f * (float) depth, 0.55f);
-			((net.minecraft.server.level.ServerLevel) player.level()).sendParticles(
-					new net.minecraft.core.particles.DustColorTransitionOptions(0x6B1A1A, 0x1F1013, 0.7f),
-					player.getX(), player.getY() + 1.0, player.getZ(), 8 + (int) (16 * depth), 0.9, 0.7, 0.9, 0.01);
-		}
-		if (state.netherTicks >= 120) {
-			state.netherTicks = 0;
-			state.netherWarned = false;
-			player.hurt(player.level().damageSources().magic(), (float) (0.5 + 4.2 * ramp));
-			// сатурация в аду тоже сливается — но только там, где оброк уже настоящий:
-			// у портала пусть работает обычная еда, иначе первый поход в ад станет наказанием
-			if (scaled > config.suppress_until) {
-				player.getFoodData().setSaturation(0.0f);
-			}
-		}
-	}
 }
 
 

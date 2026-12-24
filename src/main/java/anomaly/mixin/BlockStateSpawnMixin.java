@@ -32,6 +32,10 @@ public abstract class BlockStateSpawnMixin {
 	@Inject(method = "isValidSpawn", at = @At("HEAD"), cancellable = true)
 	private void anomaly$noSpawnOnMushroom(BlockGetter level, BlockPos pos, EntityType<?> type,
 			CallbackInfoReturnable<Boolean> cir) {
+		if (!(level instanceof net.minecraft.world.level.Level world)
+				|| !anomaly.AnomalyRules.activePoint(world, pos.getX(), pos.getZ())) {
+			return;
+		}
 		BlockState state = (BlockState) (Object) this;
 		if (AnomalySpawnBlocks.blocksSpawn(state.getBlock())) {
 			cir.setReturnValue(false);

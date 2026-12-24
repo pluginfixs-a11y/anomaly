@@ -477,9 +477,10 @@ public final class AnomalyField {
 			}
 			// в полосе подавления аномалия активно рассасывается, и тем быстрее, чем ближе к центру:
 			// 25 % скорости на 6к, полная — на 3к
-			if (distance < config.suppress_until) {
-				double span = Math.max(1.0, config.suppress_until - config.dissipate_radius);
-				double closeness = Math.max(0.0, Math.min(1.0, (config.suppress_until - distance) / span));
+			double suppressUntil = Math.max(config.suppress_until, AnomalyRules.SAFE_RADIUS);
+			if (distance < suppressUntil) {
+				double span = Math.max(1.0, suppressUntil - Math.min(config.dissipate_radius, suppressUntil - 1.0));
+				double closeness = Math.max(0.0, Math.min(1.0, (suppressUntil - distance) / span));
 				double perMinute = 1.0 - config.dissipate_rate_per_min * (0.25 + 0.75 * closeness) / 100.0;
 				anomaly.shrink *= Math.pow(perMinute, hours * 60.0);
 			}
@@ -627,7 +628,8 @@ public final class AnomalyField {
 				if (player.level() != level || played.contains(anomaly.id)) {
 					continue;
 				}
-				if (Math.hypot(player.getX() - pos[0], player.getZ() - pos[1]) > 192.0) {
+				if (AnomalyRules.inSafeZone(player.getX(), player.getZ())
+						|| Math.hypot(player.getX() - pos[0], player.getZ() - pos[1]) > 192.0) {
 					continue;
 				}
 				AnomalyEffects.birth(level, player, pos[0], pos[1], AnomalyClass.byId(anomaly.cls).color);
@@ -646,7 +648,7 @@ public final class AnomalyField {
 		if (config == null || !config.enabled || data.anomalies.isEmpty()) {
 			return List.of();
 		}
-		if (config.overworld_only && level.dimension() != Level.OVERWORLD) {
+		if (!AnomalyRules.isOverworld(level) || AnomalyRules.inSafeZone(px, pz)) {
 			return List.of();
 		}
 		long now = AnomalyClock.now();
@@ -679,7 +681,7 @@ public final class AnomalyField {
 		if (config == null || !config.enabled || !config.herald_enabled) {
 			return List.of();
 		}
-		if (config.overworld_only && level.dimension() != Level.OVERWORLD) {
+		if (!AnomalyRules.isOverworld(level) || AnomalyRules.inSafeZone(px, pz)) {
 			return List.of();
 		}
 		List<Anomaly> out = new ArrayList<>();
@@ -1220,7 +1222,7 @@ public final class AnomalyField {
 				return nested;
 			}
 		}
-		double inner = Math.max(0, config.spawn_min_radius);
+		double inner = Math.max(AnomalyRules.SAFE_RADIUS, config.spawn_min_radius);
 		double outer = Math.max(inner + 1.0, config.world_radius * 0.98);
 		for (int attempt = 0; attempt < 24; attempt++) {
 			double angle = rnd.nextDouble() * Math.PI * 2.0;
@@ -1271,7 +1273,7 @@ public final class AnomalyField {
 		double z = center[1] + Math.sin(angle) * distance;
 		double radius = Math.max(config.radius_min, hostRadius * (0.16 + rnd.nextDouble() * 0.14));
 		// ребёнок не должен родиться на базе: клиренс действует и для вложенных зон
-		if (avoid.blocks(x, z, radius * 0.5)) {
+		if (AnomalyRules.inSafeZone(x, z) || avoid.blocks(x, z, radius * 0.5)) {
 			return null;
 		}
 		Anomaly child = create(field, config, rnd, now, x, z, radius, AnomalyClass.byId(host.cls), false);
