@@ -622,11 +622,13 @@ public final class AnomalyField {
 			if (!anomaly.justBorn) {
 				continue;
 			}
-			any = true;
 			double[] pos = anomaly.position(anomaly.ageHours(now));
+			if (AnomalyRules.inSafeZone(pos[0], pos[1])) {
+				anomaly.justBorn = false;
+				continue;
+			}
+			any = true;
 			for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-				if (AnomalyRules.inSafeZone(pos[0], pos[1]))
-					continue;
 				if (player.level() != level || played.contains(anomaly.id))
 					continue;
 				if (AnomalyRules.inSafeZone(player.getX(), player.getZ())

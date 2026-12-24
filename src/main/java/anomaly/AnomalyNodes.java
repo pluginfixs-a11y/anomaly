@@ -363,7 +363,8 @@ public final class AnomalyNodes {
 		}
 		if (!anomaly.node_altar_ok) {
 			double[] altar = nodeSpots(anomaly, anomaly.node_cx, anomaly.node_cz, anomaly.node_r).get(1);
-			BlockPos altarPos = adoptOrSpot(level, altar[0], altar[1], Blocks.LODESTONE);
+			BlockPos altarPos = AnomalyRules.activePoint(level, altar[0], altar[1])
+					? adoptOrSpot(level, altar[0], altar[1], Blocks.LODESTONE) : null;
 			if (altarPos != null) {
 				if (!level.getBlockState(altarPos).is(Blocks.LODESTONE)) {
 					level.setBlock(altarPos, Blocks.LODESTONE.defaultBlockState(), Block.UPDATE_ALL);
@@ -379,6 +380,9 @@ public final class AnomalyNodes {
 				continue;
 			}
 			double[] anchor = anchorSpot(anomaly, i);
+			if (!AnomalyRules.activePoint(level, anchor[0], anchor[1])) {
+				continue;
+			}
 			BlockPos anchorPos = adoptOrSpot(level, anchor[0], anchor[1], Blocks.CRYING_OBSIDIAN);
 			if (anchorPos != null) {
 				if (!level.getBlockState(anchorPos).is(Blocks.CRYING_OBSIDIAN)) {
@@ -407,7 +411,7 @@ public final class AnomalyNodes {
 				? level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, coreX, coreZ)
 				: (int) anomaly.node_cy;
 		// y = 0 значит «кладовая так и не встала»: звук с нулевой высоты не слышно и он врёт
-		if (coreLoaded || anomaly.node_cy > 0.0) {
+		if ((coreLoaded || anomaly.node_cy > 0.0) && AnomalyRules.activePoint(level, zone.coreX(), zone.coreZ())) {
 			level.playSound(null, zone.coreX(), coreY, zone.coreZ(),
 					SoundEvents.BEACON_ACTIVATE, SoundSource.AMBIENT, 0.8f, 0.7f);
 		}
@@ -539,6 +543,9 @@ public final class AnomalyNodes {
 	 * так узлы, поставленные до появления записи высот, не задваиваются. Иначе берём поверхность.
 	 */
 	private static BlockPos adoptOrSpot(ServerLevel level, double x, double z, Block block) {
+		if (!AnomalyRules.activePoint(level, x, z)) {
+			return null;
+		}
 		BlockPos pos = surface(level, x, z);
 		if (pos == null) {
 			return null;
@@ -871,7 +878,9 @@ public final class AnomalyNodes {
 			return false;
 		}
 		for (double[] at : nodeSpots(anomaly, anomaly.node_cx, anomaly.node_cz, anomaly.node_r)) {
-			level.getChunk((int) Math.floor(at[0]) >> 4, (int) Math.floor(at[1]) >> 4);
+			if (AnomalyRules.activePoint(level, at[0], at[1])) {
+				level.getChunk((int) Math.floor(at[0]) >> 4, (int) Math.floor(at[1]) >> 4);
+			}
 		}
 		return placeNodes(level, anomaly, zone);
 	}

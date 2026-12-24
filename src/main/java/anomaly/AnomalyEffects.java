@@ -671,17 +671,24 @@ public final class AnomalyEffects {
 		for (int i = 0; i < 6; i++) {
 			double angle = rnd.nextDouble() * Math.PI * 2.0;
 			double radius = 6.0 + rnd.nextDouble() * 6.0;
-			level.sendParticles(player, dust, true, true, x + Math.cos(angle) * radius,
-					y + 1.0 + rnd.nextDouble() * 2.0, z + Math.sin(angle) * radius,
-					2, 0.3, 1.2, 0.3, 0.0);
+			double dx = x + Math.cos(angle) * radius;
+			double dz = z + Math.sin(angle) * radius;
+			if (!AnomalyRules.inSafeZone(dx, dz)) {
+				level.sendParticles(player, dust, true, true, dx,
+						y + 1.0 + rnd.nextDouble() * 2.0, dz, 2, 0.3, 1.2, 0.3, 0.0);
+			}
 		}
 		level.playSound(null, x, y, z, SoundEvents.SCULK_CATALYST_BLOOM, SoundSource.AMBIENT, 1.2f, 0.55f);
 		if (rnd.nextInt(3) == 0) {
 			// «шаги за спиной» — самый дешёвый и самый неуютный знак. Громкость ≥1: слышно
 			// на 20+ блоках, а не в восьми, иначе предвестник не предупреждает ни о чём
 			double behind = Math.atan2(player.getZ() - z, player.getX() - x) + Math.PI;
-			level.playSound(null, x + Math.cos(behind) * 9.0, y, z + Math.sin(behind) * 9.0,
-					SoundEvents.GRASS_STEP, SoundSource.AMBIENT, 1.0f, 0.7f);
+			double hx = x + Math.cos(behind) * 9.0;
+			double hz = z + Math.sin(behind) * 9.0;
+			if (!AnomalyRules.inSafeZone(hx, hz)) {
+				level.playSound(null, hx, y, hz,
+						SoundEvents.GRASS_STEP, SoundSource.AMBIENT, 1.0f, 0.7f);
+			}
 		}
 	}
 

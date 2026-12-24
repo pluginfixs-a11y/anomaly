@@ -97,6 +97,9 @@ public final class AnomalyDebug {
 		for (int i = 0; i <= points; i++) {
 			double angle = toPlayer - half + (2.0 * half) * i / points;
 			double[] point = zone.anomaly().boundaryPoint(angle, zone.ageHours(), radius);
+			if (AnomalyRules.inSafeZone(point[0], point[1])) {
+				continue;
+			}
 			if (Math.hypot(point[0] - player.getX(), point[1] - player.getZ()) > VISIBLE) {
 				continue;
 			}
@@ -114,7 +117,7 @@ public final class AnomalyDebug {
 		// ядро: смещено от центра и ползёт внутри области. Вблизи — столбик пыли, издалека — маяк
 		// из end rod (fullbright, не тускнеет днём), иначе центра зоны R=3000 просто не видно
 		double coreDistance = Math.hypot(zone.coreX() - player.getX(), zone.coreZ() - player.getZ());
-		if (coreDistance <= 64.0) {
+		if (coreDistance <= 64.0 && !AnomalyRules.inSafeZone(zone.coreX(), zone.coreZ())) {
 			double y = surfaceY(level, zone.coreX(), zone.coreZ());
 			if (!Double.isNaN(y)) {
 				for (int i = 0; i < 4; i++) {
@@ -122,7 +125,7 @@ public final class AnomalyDebug {
 							1, 0.0, 0.0, 0.0, 0.0);
 				}
 			}
-		} else if (coreDistance <= VISIBLE * 4.0) {
+		} else if (coreDistance <= VISIBLE * 4.0 && !AnomalyRules.inSafeZone(zone.coreX(), zone.coreZ())) {
 			double y = surfaceY(level, zone.coreX(), zone.coreZ());
 			if (!Double.isNaN(y)) {
 				for (int i = 2; i <= 26; i += 3) {
@@ -146,6 +149,9 @@ public final class AnomalyDebug {
 			double length = i * 4.0;
 			double x = startX + Math.cos(heading) * length;
 			double z = startZ + Math.sin(heading) * length;
+			if (AnomalyRules.inSafeZone(x, z)) {
+				continue;
+			}
 			if (Math.hypot(x - player.getX(), z - player.getZ()) > VISIBLE) {
 				break;
 			}
@@ -160,8 +166,12 @@ public final class AnomalyDebug {
 				double leftZ = z + Math.sin(heading + Math.PI * 0.75) * 4.0;
 				double rightX = x + Math.cos(heading - Math.PI * 0.75) * 4.0;
 				double rightZ = z + Math.sin(heading - Math.PI * 0.75) * 4.0;
-				level.sendParticles(player, edge, true, true, leftX, y + 1.2, leftZ, 2, 0.0, 0.8, 0.0, 0.0);
-				level.sendParticles(player, edge, true, true, rightX, y + 1.2, rightZ, 2, 0.0, 0.8, 0.0, 0.0);
+				if (!AnomalyRules.inSafeZone(leftX, leftZ)) {
+					level.sendParticles(player, edge, true, true, leftX, y + 1.2, leftZ, 2, 0.0, 0.8, 0.0, 0.0);
+				}
+				if (!AnomalyRules.inSafeZone(rightX, rightZ)) {
+					level.sendParticles(player, edge, true, true, rightX, y + 1.2, rightZ, 2, 0.0, 0.8, 0.0, 0.0);
+				}
 			}
 		}
 	}

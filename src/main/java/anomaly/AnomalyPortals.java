@@ -65,6 +65,10 @@ public final class AnomalyPortals {
 		while (it.hasNext()) {
 			ServerPlayer online = server.getPlayerList().getPlayer(it.next());
 			if (online == null) {
+				if (!AnomalyRules.activePoint(online.level(), online.getX(), online.getZ())) {
+					it.remove();
+					continue;
+				}
 				it.remove();
 				continue;
 			}
@@ -84,13 +88,16 @@ public final class AnomalyPortals {
 	public static int collapseAt(ServerLevel level, BlockPos center) {
 		int removed = 0;
 		for (BlockPos pos : BlockPos.betweenClosed(center.offset(-4, -3, -4), center.offset(4, 3, 4))) {
+			if (AnomalyRules.inSafeZone(pos.getX(), pos.getZ())) {
+				continue;
+			}
 			BlockState state = level.getBlockState(pos);
 			if (state.is(Blocks.NETHER_PORTAL)) {
 				level.removeBlock(pos.immutable(), false);
 				removed++;
 			}
 		}
-		if (removed > 0) {
+		if (removed > 0 && !AnomalyRules.inSafeZone(center.getX() + 0.5, center.getZ() + 0.5)) {
 			level.playSound(null, center.getX() + 0.5, center.getY(), center.getZ() + 0.5,
 					SoundEvents.RESPAWN_ANCHOR_DEPLETE.value(), SoundSource.BLOCKS, 1.1f, 0.45f);
 			level.playSound(null, center.getX() + 0.5, center.getY(), center.getZ() + 0.5,

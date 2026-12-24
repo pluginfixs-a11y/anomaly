@@ -68,6 +68,7 @@ public final class AnomalyState {
 		ticksInside = 0;
 		damageTicks = 0;
 		hazardTicks = 0;
+		dangerTicks = 0;
 		dose = Math.max(0.0, dose - config.dose_decay_per_second * seconds);
 		if (dose <= 0.0) {
 			dose = 0.0;
@@ -75,10 +76,8 @@ public final class AnomalyState {
 		}
 	}
 
-	/** Счётчик урона Нижнего мира: отдельный от hazardTicks, который гасит leave(). */
 	/** Тик мягкого урона янтарного кольца: своё ведро, иначе смертельная и опасная мешают друг другу. */
 	public int dangerTicks;
-	/** Гул оброка уже сыгран в этом цикле: звук идёт за секунду до удара, а не вместе с ним. */
 
 	/** Счётчик эффектных тиков: по нему идут периодические эффекты, а не по мировому времени. */
 	public void pulse(int ticks) {

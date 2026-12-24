@@ -628,8 +628,8 @@ public final class SelfTest {
 	 */
 	private static void checkPortalsLive(Result result, MinecraftServer server) {
 		ServerLevel level = server.overworld();
-		int px = 96;
-		int pz = 96;
+		int px = 4096;
+		int pz = 4096;
 		level.getChunk(px >> 4, pz >> 4);
 		int py = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, px, pz);
 		Map<BlockPos, BlockState> before = snapshot(level, px, pz, 4, py - 2, py + 6);

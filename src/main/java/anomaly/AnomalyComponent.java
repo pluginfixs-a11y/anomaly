@@ -447,11 +447,12 @@ public enum AnomalyComponent {
 					break;
 				}
 				for (int i = 0; i < 6; i++) {
-					level.sendParticles(player, ParticleTypes.ASH, true, true,
-							player.getX() + (rnd.nextDouble() - 0.5) * 8.0,
-							player.getY() + 3.0 + rnd.nextDouble() * 3.0,
-							player.getZ() + (rnd.nextDouble() - 0.5) * 8.0,
-							1, 0.0, -0.02, 0.0, 0.0);
+					double ax = player.getX() + (rnd.nextDouble() - 0.5) * 8.0;
+					double ay = player.getY() + 3.0 + rnd.nextDouble() * 3.0;
+					double az = player.getZ() + (rnd.nextDouble() - 0.5) * 8.0;
+					if (!AnomalyRules.inSafeZone(ax, az)) {
+						level.sendParticles(player, ParticleTypes.ASH, true, true, ax, ay, az, 1, 0.0, -0.02, 0.0, 0.0);
+					}
 				}
 			}
 			case ECHO_BURSTS -> {
@@ -549,9 +550,12 @@ public enum AnomalyComponent {
 			}
 			case DRIP -> {
 				if (rnd.nextInt(30) == 0) {
-					level.playSound(null, player.getX() + (rnd.nextDouble() - 0.5) * 8.0, player.getY() + 2.0,
-							player.getZ() + (rnd.nextDouble() - 0.5) * 8.0,
-							SoundEvents.BEEHIVE_DRIP, SoundSource.AMBIENT, 0.5f, 0.7f);
+					double sx = player.getX() + (rnd.nextDouble() - 0.5) * 8.0;
+					double sz = player.getZ() + (rnd.nextDouble() - 0.5) * 8.0;
+					if (!AnomalyRules.inSafeZone(sx, sz)) {
+						level.playSound(null, sx, player.getY() + 2.0, sz,
+								SoundEvents.BEEHIVE_DRIP, SoundSource.AMBIENT, 0.5f, 0.7f);
+					}
 				}
 			}
 			case COLD_CREEP -> {

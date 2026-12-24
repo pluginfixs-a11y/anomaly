@@ -118,6 +118,10 @@ public final class AnomalyMadness {
 
 	/** Один звук из пяти: шаги за спиной, копка, шёпот, эхо, чужой сундук. */
 	private static void sounds(ServerLevel level, ServerPlayer player, double intensity) {
+		// у самой границы 3000 разброс звуков ±14 блоков мог зайти в безопасный круг
+		if (Math.hypot(player.getX(), player.getZ()) <= AnomalyRules.SAFE_RADIUS + 16.0) {
+			return;
+		}
 		var rnd = player.getRandom();
 		double yaw = Math.toRadians(player.getYRot());
 		// вперёд в 26.2: (-sin yaw, cos yaw), поэтому за спиной — плюс эти же оси
@@ -190,6 +194,7 @@ public final class AnomalyMadness {
 		double y = figure.y();
 		double z = figure.z();
 		if (AnomalyRules.inSafeZone(x, z)) {
+			FIGURES.remove(player.getUUID());
 			return;
 		}
 		double yaw = Math.atan2(player.getX() - x, player.getZ() - z);

@@ -383,6 +383,9 @@ public final class AnomalyCommand {
 			if (loaded >= 64) {
 				break;
 			}
+			if (!anomaly.AnomalyRules.activePoint(level, chunk[0] * 16 + 8, chunk[1] * 16 + 8)) {
+				continue;
+			}
 			if (AnomalyChunks.loaded(level, chunk[0], chunk[1])) {
 				continue;
 			}
@@ -469,6 +472,9 @@ public final class AnomalyCommand {
 		int reach = (int) Math.ceil(radius) + 1;
 		for (int cx = (bx - reach) >> 4; cx <= (bx + reach) >> 4; cx++) {
 			for (int cz = (bz - reach) >> 4; cz <= (bz + reach) >> 4; cz++) {
+				if (!anomaly.AnomalyRules.activePoint(level, cx * 16 + 8, cz * 16 + 8)) {
+					continue;
+				}
 				level.getChunk(cx, cz);
 			}
 		}
