@@ -92,6 +92,9 @@ public final class AnomalyScars {
 	public static List<ScarOp> woundRing(Anomaly anomaly, double ageHours, Random rnd) {
 		List<ScarOp> ops = new ArrayList<>();
 		double r0 = anomaly.r0;
+		if (AnomalyRules.inSafeZone(anomaly.x0, anomaly.z0)) {
+			return ops;
+		}
 		if (r0 < 300.0) {
 			return ops;
 		}
@@ -122,6 +125,9 @@ public final class AnomalyScars {
 	public static List<ScarOp> planAt(double x, double z, double r0, AnomalyClass cls, Random rnd,
 			boolean pinned, List<String> components) {
 		List<ScarOp> ops = new ArrayList<>();
+		if (AnomalyRules.inSafeZone(x, z)) {
+			return ops;
+		}
 		double budget = AnomalyClass.damageBudget(r0, cls);
 		if (budget < 20.0 || pinned) {
 			return ops;

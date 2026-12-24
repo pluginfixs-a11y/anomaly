@@ -338,6 +338,10 @@ public final class AnomalyCommand {
 		var at = source.getPosition();
 		int bx = (int) Math.floor(at.x);
 		int bz = (int) Math.floor(at.z);
+		if (!anomaly.AnomalyRules.isOverworld(level) || anomaly.AnomalyRules.inSafeZone(at.x, at.z)) {
+			reply(source, "Аномалии только в Верхнем мире и дальше 3000 блоков от центра", ChatFormatting.RED);
+			return 0;
+		}
 		ScarOp op = switch (type) {
 			case "spike" -> ScarOp.spike(at.x, at.z, radius, 60, 20261124L);
 			case "sinkhole" -> ScarOp.sinkhole(at.x, at.z, radius, 4, 20261124L);
@@ -456,6 +460,10 @@ public final class AnomalyCommand {
 		}
 		int bx = Mth.floor(x);
 		int bz = Mth.floor(z);
+		if (!anomaly.AnomalyRules.isOverworld(level) || anomaly.AnomalyRules.inSafeZone(x, z)) {
+			reply(source, "Аномалии только в Верхнем мире и дальше 3000 блоков от центра", ChatFormatting.RED);
+			return 0;
+		}
 		// команда — отладка: грузим все чанки вокруг точки, иначе колонки за границей чанка
 		// молча пропустятся (hasChunk), и половина воронки не появится
 		int reach = (int) Math.ceil(radius) + 1;
@@ -792,6 +800,11 @@ public final class AnomalyCommand {
 			}
 		}
 		ServerPlayer player = source.getPlayerOrException();
+		ServerLevel level = player.level();
+		if (!anomaly.AnomalyRules.isOverworld(level) || anomaly.AnomalyRules.inSafeZone(player.getX(), player.getZ())) {
+			reply(source, "Аномалии только в Верхнем мире и дальше 3000 блоков от центра", ChatFormatting.RED);
+			return 0;
+		}
 		Anomaly anomaly = AnomalyField.spawnTest(player.getX(), player.getZ(), radius, cls);
 		Zone zone = anomaly.zone(AnomalyClock.now());
 		reply(source, "Тестовая аномалия #" + anomaly.id + " " + classTag(zone.cls())

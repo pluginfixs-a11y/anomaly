@@ -289,6 +289,9 @@ public final class AnomalyEffects {
 		// с нулём никогда — маяка не было бы у 9 игроков из 10. Фаза по id зоны: маяки разных
 		// зон не бьют в один тик
 		int phase = Math.floorMod((int) (zone.id() & 0x7L), 20);
+		if (AnomalyRules.inSafeZone(zone.coreX(), zone.coreZ())) {
+			return;
+		}
 		if (Math.floorMod(state.pulseTicks + phase, 20) >= Math.max(1, state.lastStep)) {
 			return;
 		}
@@ -335,6 +338,9 @@ public final class AnomalyEffects {
 		double reach = 24.0 + Math.floorMod(zone.id(), 3) * 3.0;
 		double x = player.getX() + dx * reach;
 		double z = player.getZ() + dz * reach;
+		if (AnomalyRules.inSafeZone(x, z)) {
+			return;
+		}
 		int bx = (int) Math.floor(x);
 		int bz = (int) Math.floor(z);
 		double ground = AnomalyChunks.loaded(level, bx >> 4, bz >> 4)
@@ -381,6 +387,9 @@ public final class AnomalyEffects {
 			if (!zone.contains(ax, az)) {
 				continue;
 			}
+			if (AnomalyRules.inSafeZone(ax, az)) {
+				continue;
+			}
 			int bx = (int) Math.floor(ax);
 			int bz = (int) Math.floor(az);
 			if (!AnomalyChunks.loaded(level, bx >> 4, bz >> 4)) {
@@ -410,6 +419,9 @@ public final class AnomalyEffects {
 		ParticleOptions accent = accent(zone);
 		double x = player.getX() + (rnd.nextDouble() - 0.5) * 18.0;
 		double z = player.getZ() + (rnd.nextDouble() - 0.5) * 18.0;
+		if (AnomalyRules.inSafeZone(x, z)) {
+			return;
+		}
 		double y = player.getY() + rnd.nextDouble() * 4.0;
 		level.sendParticles(player, new DustColorTransitionOptions(color, darken(color), 0.35f),
 				true, true, x, y, z, 3, 0.6, 0.9, 0.6, 0.02);
@@ -505,6 +517,9 @@ public final class AnomalyEffects {
 			double angle = toPlayer - half + 2.0 * half * (i + rnd.nextDouble()) / points;
 			double[] point = zone.anomaly().boundaryPoint(angle, zone.ageHours(), radius);
 			if (Math.hypot(point[0] - player.getX(), point[1] - player.getZ()) > reach) {
+				continue;
+			}
+			if (AnomalyRules.inSafeZone(point[0], point[1])) {
 				continue;
 			}
 			int bx = (int) Math.floor(point[0]);

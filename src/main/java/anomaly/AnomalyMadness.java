@@ -189,6 +189,9 @@ public final class AnomalyMadness {
 		double x = figure.x();
 		double y = figure.y();
 		double z = figure.z();
+		if (AnomalyRules.inSafeZone(x, z)) {
+			return;
+		}
 		double yaw = Math.atan2(player.getX() - x, player.getZ() - z);
 		double shoulder = Math.sin(yaw + Math.PI / 2.0) * 0.28;
 		double shoulderZ = Math.cos(yaw + Math.PI / 2.0) * 0.28;

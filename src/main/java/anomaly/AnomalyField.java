@@ -625,9 +625,10 @@ public final class AnomalyField {
 			any = true;
 			double[] pos = anomaly.position(anomaly.ageHours(now));
 			for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-				if (player.level() != level || played.contains(anomaly.id)) {
+				if (AnomalyRules.inSafeZone(pos[0], pos[1]))
 					continue;
-				}
+				if (player.level() != level || played.contains(anomaly.id))
+					continue;
 				if (AnomalyRules.inSafeZone(player.getX(), player.getZ())
 						|| Math.hypot(player.getX() - pos[0], player.getZ() - pos[1]) > 192.0) {
 					continue;
@@ -660,6 +661,9 @@ public final class AnomalyField {
 			// грубый отсев по нынешнему центру: иначе 800 зон на каждого игрока дважды в секунду
 			// считают полный signedDistance с суммой синусов
 			double[] center = anomaly.position(anomaly.ageHours(now));
+			if (AnomalyRules.inSafeZone(center[0], center[1])) {
+				continue;
+			}
 			if (Math.hypot(px - center[0], pz - center[1])
 					> anomaly.maxRadius() * anomaly.shrink + range) {
 				continue;
@@ -690,6 +694,9 @@ public final class AnomalyField {
 				continue;
 			}
 			// предвестник стоит на точке рождения: дрейфа у него ещё нет
+			if (AnomalyRules.inSafeZone(anomaly.x0, anomaly.z0)) {
+				continue;
+			}
 			if (Math.hypot(px - anomaly.x0, pz - anomaly.z0) <= range + anomaly.r0 * 0.5) {
 				out.add(anomaly);
 			}
