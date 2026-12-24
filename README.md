@@ -1,5 +1,7 @@
 # Anomaly Fields
 
+**Границы мира (0.3.8):** аномалии только в Верхнем мире; в аду и Энде они не действуют и не видны. Ближе 3000 блоков от центра (0, 0) аномалии не влияют на игрока и не видны совсем (жёсткое правило `AnomalyRules`, конфиг его не отключает). Старый «оброк Нижнего» удалён.
+
 Server-side Fabric mod for Minecraft **26.3**: anomalous areas in the far lands. This file is the design doc;
 the "как собрано сейчас" section at the bottom describes what the code actually does today.
 

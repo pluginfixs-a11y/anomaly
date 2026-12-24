@@ -2,6 +2,7 @@ package anomaly.mixin;
 
 import anomaly.AnomalyPortals;
 import anomaly.AnomalyResidue;
+import anomaly.AnomalyRules;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -35,34 +36,31 @@ public abstract class PortalProcessorMixin {
 	@Inject(method = "processPortalTeleportation", at = @At("RETURN"), cancellable = true)
 	private void anomaly$refuseNether(ServerLevel level, Entity entity, boolean canUsePortal,
 			CallbackInfoReturnable<Boolean> cir) {
-		if (!(entity instanceof ServerPlayer activePlayer)
-				|| !anomaly.AnomalyRules.activePlayer(activePlayer)) {
+		if (!cir.getReturnValue() || level == null || !(entity instanceof ServerPlayer player)) {
 			return;
 		}
-		if (cir.getReturnValue() && level.dimension() == Level.OVERWORLD
-				&& entity instanceof ServerPlayer player && AnomalyResidue.sealsNether(player)) {
-			AnomalyResidue.onPortalRefused(player);
-			cir.setReturnValue(false);
-			return;
-		}
-		// дальний портал не работает и гаснет: иначе ад — бесплатный телепорт за 10 км.
-		// Предел считается в блоках Верхнего мира, из ада — ×8.
-		// Гасим только при выходе ИЗ Верхнего мира: игрок, который уже забрался в ад дальше
-		// 1250 блоков, должен иметь возможность вернуться, иначе он заперт в Нижнем
-		if (cir.getReturnValue() && level.dimension() == Level.OVERWORLD
-				&& entity instanceof ServerPlayer far
-				&& AnomalyPortals.tooFar(level, far)) {
-			AnomalyPortals.collapse(level, far);
-			cir.setReturnValue(false);
-			return;
+		// Печать и предел портала — только в Верхнем мире и вне безопасного круга 3000.
+		if (level.dimension() == Level.OVERWORLD && AnomalyRules.activePlayer(player)) {
+			if (AnomalyResidue.sealsNether(player)) {
+				AnomalyResidue.onPortalRefused(player);
+				cir.setReturnValue(false);
+				return;
+			}
+			// дальний портал не работает и гаснет: иначе ад — бесплатный телепорт за 10 км.
+			// Предел считается в блоках Верхнего мира, из ада — ×8.
+			// Гасим только при выходе ИЗ Верхнего мира: игрок, который уже забрался в ад дальше
+			// 1250 блоков, должен иметь возможность вернуться, иначе он заперт в Нижнем
+			if (AnomalyPortals.tooFar(level, player)) {
+				AnomalyPortals.collapse(level, player);
+				cir.setReturnValue(false);
+				return;
+			}
 		}
 		// Обратный ход из Нижнего не запрещаем (иначе игрок заперт), но дальний портал
-		// сгорает сразу после прибытия: иначе правило обходится порталом в аду за 1250 блоков
-		if (cir.getReturnValue() && level.dimension() == Level.NETHER
-				&& entity instanceof ServerPlayer back
-				&& AnomalyPortals.tooFar(level, back)) {
-			AnomalyPortals.collapseAfterArrival(back);
+		// сгорает сразу после прибытия в Верхний мир: иначе правило обходится порталом
+		// в аду за 1250 блоков. В самом Нижнем при этом ничего не меняется и не рисуется.
+		if (level.dimension() == Level.NETHER && AnomalyPortals.tooFar(level, player)) {
+			AnomalyPortals.collapseAfterArrival(player);
 		}
 	}
 }
-

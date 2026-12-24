@@ -85,7 +85,8 @@ public final class AnomalyNodes {
 				return InteractionResult.PASS;
 			}
 			if (!(level instanceof ServerLevel serverLevel)
-					|| !serverLevel.dimension().equals(net.minecraft.world.level.Level.OVERWORLD)) {
+					|| !serverLevel.dimension().equals(net.minecraft.world.level.Level.OVERWORLD)
+					|| !AnomalyRules.activePlayer(serverPlayer)) {
 				return InteractionResult.PASS;
 			}
 			BlockPos pos = hit.getBlockPos();
@@ -110,7 +111,9 @@ public final class AnomalyNodes {
 				return true;
 			}
 			if (!(level instanceof ServerLevel serverLevel)
-					|| !serverLevel.dimension().equals(net.minecraft.world.level.Level.OVERWORLD)) {
+					|| !serverLevel.dimension().equals(net.minecraft.world.level.Level.OVERWORLD)
+					|| !(player instanceof ServerPlayer breakingPlayer)
+					|| !AnomalyRules.activePlayer(breakingPlayer)) {
 				return true;
 			}
 			if (!state.is(Blocks.CRYING_OBSIDIAN) || AnomalyRules.inSafeZone(pos.getX(), pos.getZ())) {
@@ -141,10 +144,12 @@ public final class AnomalyNodes {
 				return;
 			}
 			if (!(level instanceof ServerLevel serverLevel)
-					|| !serverLevel.dimension().equals(net.minecraft.world.level.Level.OVERWORLD)) {
+					|| !serverLevel.dimension().equals(net.minecraft.world.level.Level.OVERWORLD)
+					|| !(player instanceof ServerPlayer breakingPlayer)
+					|| !AnomalyRules.activePlayer(breakingPlayer)) {
 				return;
 			}
-			if (!state.is(Blocks.CRYING_OBSIDIAN)) {
+			if (!state.is(Blocks.CRYING_OBSIDIAN) || AnomalyRules.inSafeZone(pos.getX(), pos.getZ())) {
 				return;
 			}
 			Anomaly anomaly = anchorAt(serverLevel, pos);
@@ -341,6 +346,9 @@ public final class AnomalyNodes {
 			// точка привязки узлов должна пережить рестарт, даже если ни один узел не встал
 			// (океан, лёд, лава): иначе после рестарта она пересчитается от сдвинувшегося ядра
 			AnomalyField.markDirty();
+		}
+		if (!AnomalyRules.activePoint(level, anomaly.node_cx, anomaly.node_cz)) {
+			return false;
 		}
 		boolean changed = false;
 		if (!anomaly.node_cache_ok) {
@@ -722,7 +730,8 @@ public final class AnomalyNodes {
 			reward = surface(level, zone.coreX(), zone.coreZ());
 		}
 		// на колонку кладовой не встаём никогда: там могут лежать вещи игрока
-		if (reward != null && reward.equals(blockPos(anomaly.node_cx, anomaly.node_cy, anomaly.node_cz))) {
+		if (reward != null && (reward.equals(blockPos(anomaly.node_cx, anomaly.node_cy, anomaly.node_cz))
+				|| AnomalyRules.inSafeZone(reward.getX(), reward.getZ()))) {
 			reward = null;
 		}
 		double cx = reward != null ? reward.getX() + 0.5 : anomaly.node_cx;
@@ -740,6 +749,9 @@ public final class AnomalyNodes {
 				double z = cz + Math.sin(angle) * distance;
 				int bx = (int) Math.floor(x);
 				int bz = (int) Math.floor(z);
+				if (AnomalyRules.inSafeZone(bx, bz)) {
+					continue;
+				}
 				// высота по точке, но только в загруженном чанке (иначе getHeight тянет
 				// генерацию в тик-потоке); край на склоне — там рельеф может быть выше награды
 				int y = AnomalyChunks.loaded(level, bx >> 4, bz >> 4)

@@ -156,6 +156,9 @@ public final class AnomalyMadness {
 		double dist = 18.0 + rnd.nextDouble() * 10.0;
 		double x = player.getX() - Math.sin(angle) * dist;
 		double z = player.getZ() + Math.cos(angle) * dist;
+		if (!AnomalyRules.activePoint(level, x, z)) {
+			return;
+		}
 		int bx = (int) Math.floor(x);
 		int bz = (int) Math.floor(z);
 		if (!AnomalyChunks.loaded(level, bx >> 4, bz >> 4)) {

@@ -77,6 +77,10 @@ public final class AnomalyDebug {
 
 	private static void draw(ServerPlayer player, Zone zone) {
 		ServerLevel level = player.level();
+		if (!AnomalyRules.activePlayer(player)
+				|| !AnomalyRules.activePoint(level, zone.x(), zone.z())) {
+			return;
+		}
 		double radius = zone.radius();
 		if (radius <= 0.5) {
 			return;

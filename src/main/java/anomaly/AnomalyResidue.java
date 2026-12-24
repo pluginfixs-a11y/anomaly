@@ -472,6 +472,8 @@ public final class AnomalyResidue {
 	/** Последствия остатка. Всё тихо, без текста: эффект — это и есть сообщение. */
 	private static void effects(ServerPlayer player, Entry entry, long now) {
 		if (!AnomalyRules.activePlayer(player)) {
+			entry.lastFood = -1;
+			entry.lastSat = 0f;
 			return;
 		}
 		if (entry.hours >= DEEP_HUNGER) {
@@ -615,6 +617,9 @@ public final class AnomalyResidue {
 			double distance = 8.0 + rnd.nextDouble() * 8.0;
 			double x = player.getX() + Math.cos(angle) * distance;
 			double z = player.getZ() + Math.sin(angle) * distance;
+			if (AnomalyRules.inSafeZone(x, z)) {
+				continue;
+			}
 			int bx = (int) Math.floor(x);
 			int bz = (int) Math.floor(z);
 			if (!AnomalyChunks.loaded(level, bx >> 4, bz >> 4)) {

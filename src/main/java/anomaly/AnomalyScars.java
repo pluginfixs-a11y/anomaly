@@ -288,6 +288,9 @@ public final class AnomalyScars {
 			if (!Double.isFinite(pos[0]) || !Double.isFinite(pos[1])) {
 				continue;
 			}
+			if (AnomalyRules.inSafeZone(pos[0], pos[1])) {
+				continue;
+			}
 			if (anomaly.scar_cx == 0.0 && anomaly.scar_cz == 0.0) {
 				// файлы 0.2.x не знали точки привязки: принимаем текущую, ничего не генерируя
 				anomaly.scar_cx = pos[0];
@@ -511,6 +514,9 @@ public final class AnomalyScars {
 			if (!Double.isFinite(pos[0]) || !Double.isFinite(pos[1])) {
 				continue;
 			}
+			if (AnomalyRules.inSafeZone(pos[0], pos[1])) {
+				continue;
+			}
 			double radius = Math.max(12.0, anomaly.radius(age));
 			// пока в зоне стоит игрок, следы и так делает игрок: дрип там выглядел бы
 			// как земля, вспухающая у него на глазах
@@ -595,6 +601,9 @@ public final class AnomalyScars {
 			// тикете принимается по hasChunk, иначе запрос повторялся каждую секунду и выедал
 			// 6000 генераций за полчаса впустую
 			if (level.getChunkSource().hasChunk(cell[0], cell[1])) {
+				continue;
+			}
+			if (!AnomalyRules.activePoint(level, (cell[0] << 4) + 8.0, (cell[1] << 4) + 8.0)) {
 				continue;
 			}
 			level.getChunkSource().addTicketWithRadius(DRIP_TICKET, new ChunkPos(cell[0], cell[1]), 0);
@@ -1157,7 +1166,7 @@ public final class AnomalyScars {
 				if (passDeadline != 0L && System.nanoTime() > passDeadline) {
 					return -1;
 				}
-				if (!AnomalyChunks.loaded(level, (x + dx) >> 4, (z + dz) >> 4)) {
+				if (AnomalyRules.inSafeZone(x + dx, z + dz) || !AnomalyChunks.loaded(level, (x + dx) >> 4, (z + dz) >> 4)) {
 					continue;
 				}
 				int part = clearTreeColumn(level, x + dx, height, z + dz);
@@ -1178,7 +1187,7 @@ public final class AnomalyScars {
 		int bottom = Math.max(level.getMinY() + 1, height - 1);
 		for (int dx = -2; dx <= 2; dx++) {
 			for (int dz = -2; dz <= 2; dz++) {
-				if (!AnomalyChunks.loaded(level, (x + dx) >> 4, (z + dz) >> 4)) {
+				if (AnomalyRules.inSafeZone(x + dx, z + dz) || !AnomalyChunks.loaded(level, (x + dx) >> 4, (z + dz) >> 4)) {
 					continue;
 				}
 				for (int y = bottom; y <= height + 2; y++) {
@@ -1267,6 +1276,9 @@ public final class AnomalyScars {
 		for (int i = 1; i < length; i++) {
 			int bx = (int) Math.floor(x + Math.cos(op.angle) * i);
 			int bz = (int) Math.floor(z + Math.sin(op.angle) * i);
+			if (AnomalyRules.inSafeZone(bx, bz)) {
+				break;
+			}
 			if (!AnomalyChunks.loaded(level, bx >> 4, bz >> 4)) {
 				break;
 			}
@@ -1567,7 +1579,7 @@ public final class AnomalyScars {
 	private static boolean fluidNear(ServerLevel level, int x, int surface, int z) {
 		for (int dx = -1; dx <= 1; dx++) {
 			for (int dz = -1; dz <= 1; dz++) {
-				if (!AnomalyChunks.loaded(level, (x + dx) >> 4, (z + dz) >> 4)) {
+				if (AnomalyRules.inSafeZone(x + dx, z + dz) || !AnomalyChunks.loaded(level, (x + dx) >> 4, (z + dz) >> 4)) {
 					continue;
 				}
 				if (!level.getBlockState(new BlockPos(x + dx, surface - 1, z + dz)).getFluidState().isEmpty()) {
@@ -1611,6 +1623,9 @@ public final class AnomalyScars {
 			int bz = (int) Math.floor(z);
 			int chunkX = bx >> 4;
 			int chunkZ = bz >> 4;
+			if (!AnomalyRules.activePoint(level, (chunkX << 4) + 8.0, (chunkZ << 4) + 8.0)) {
+				continue;
+			}
 			if (!AnomalyChunks.loaded(level, chunkX, chunkZ)) {
 				// в свежей местности загружен только чанк первой колонки, и все сэмплы молча
 				// пропускались — проверка воды не работала вовсе. Синхронная генерация

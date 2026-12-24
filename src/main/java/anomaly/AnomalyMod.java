@@ -113,6 +113,7 @@ public class AnomalyMod implements ModInitializer {
 			state.ticksInside = 0;
 			state.damageTicks = 0;
 			state.hazardTicks = 0;
+			state.dangerTicks = 0;
 			state.coreTicks = 0;
 			AnomalyMadness.cleanup(player.getUUID());
 			return;
@@ -124,6 +125,7 @@ public class AnomalyMod implements ModInitializer {
 			state.leave(seconds, config);
 			state.coreTicks = 0;
 			state.hazardTicks = 0;
+			state.dangerTicks = 0;
 			AnomalyMadness.cleanup(player.getUUID());
 			AnomalyResidue.update(player, seconds, null, state.dose);
 			return;
@@ -134,6 +136,7 @@ public class AnomalyMod implements ModInitializer {
 			state.leave(seconds, config);
 			state.coreTicks = 0;
 			state.hazardTicks = 0;
+			state.dangerTicks = 0;
 			AnomalyMadness.cleanup(player.getUUID());
 			AnomalyResidue.update(player, seconds, null, state.dose);
 			return;
